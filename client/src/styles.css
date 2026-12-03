@@ -221,6 +221,13 @@ main { max-width: 1440px; margin: 0 auto; padding: 39px 34px 46px; }
 .coordinates-heading { display: flex; align-items: center; justify-content: space-between; margin: 1px 0 9px; }
 .gps-button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; color: #18764a; background: transparent; font-size: 10px; font-weight: 750; }
 .gps-button:hover { color: #0b5734; }
+.gps-button:disabled { opacity: .6; cursor: wait; }
+.form-field input.evidence-file-input { height: auto; padding: 9px 10px; }
+.evidence-badge { display: inline-flex; align-items: center; gap: 5px; margin: -4px 0 12px; padding: 5px 8px; border-radius: 999px; color: #176f45; background: #eaf5ee; font-size: 10px; font-weight: 750; }
+.evidence-status { margin: -4px 0 12px; color: #65756a; font-size: 10px; }
+.evidence-hash { display: flex; flex-direction: column; gap: 5px; margin: -3px 0 12px; padding: 9px; border: 1px solid #dfe9e1; border-radius: 6px; background: #f7faf7; }
+.evidence-hash span { color: #56645a; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+.evidence-hash code { overflow-wrap: anywhere; color: #176f45; font-size: 9px; }
 .form-error { display: flex; gap: 6px; align-items: flex-start; margin: 1px 0 12px; color: #b43e37; font-size: 10px; }
 .form-error svg { flex: 0 0 auto; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 9px; padding-top: 14px; border-top: 1px solid #edf0ed; }

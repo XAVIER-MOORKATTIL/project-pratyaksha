@@ -9,6 +9,7 @@ const {
   createAssetWithProof,
 } = require("./services/assetService");
 const { verifyPhysicalReality } = require("./services/physicalVerifier");
+const { ingestOgdRecords, OgdInputError } = require("./services/ogdService");
 const {
   computeInclusionProof,
   getLiveMerkleRoot,
@@ -70,6 +71,8 @@ app.post("/api/assets", async (req, res, next) => {
       status,
       latitude,
       longitude,
+      gpsAccuracyMeters,
+      photoEvidenceHash,
       sensorMetadata,
       satelliteMetadata,
     } = req.body;
@@ -77,6 +80,25 @@ app.post("/api/assets", async (req, res, next) => {
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
       return res.status(400).json({
         error: "latitude and longitude must be valid numbers.",
+      });
+    }
+    if (
+      gpsAccuracyMeters !== undefined &&
+      gpsAccuracyMeters !== null &&
+      (!Number.isFinite(gpsAccuracyMeters) || gpsAccuracyMeters < 0)
+    ) {
+      return res.status(400).json({
+        error: "gpsAccuracyMeters must be a non-negative number.",
+      });
+    }
+    if (
+      photoEvidenceHash !== undefined &&
+      photoEvidenceHash !== null &&
+      (typeof photoEvidenceHash !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(photoEvidenceHash))
+    ) {
+      return res.status(400).json({
+        error: "photoEvidenceHash must be a 64-character SHA-256 hex digest.",
       });
     }
 
@@ -102,11 +124,26 @@ app.post("/api/assets", async (req, res, next) => {
       location: { type: "Point", coordinates: [longitude, latitude] },
       sensorMetadata,
       satelliteMetadata,
+      gpsAccuracyMeters,
+      photoEvidenceHash,
       ...physicalTelemetry,
     });
 
     res.status(201).json(asset);
   } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/ingest/ogd", async (req, res, next) => {
+  try {
+    const records = Array.isArray(req.body) ? req.body : req.body?.records;
+    const assets = await ingestOgdRecords(records);
+    res.status(201).json({ ingested: assets.length, assets });
+  } catch (error) {
+    if (error instanceof OgdInputError) {
+      return res.status(400).json({ error: error.message });
+    }
     next(error);
   }
 });

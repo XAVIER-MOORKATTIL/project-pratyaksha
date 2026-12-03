@@ -11,6 +11,12 @@ const assetSchema = new mongoose.Schema(
     elevationMeters: { type: Number, default: null },
     nearbyFeaturesCount: { type: Number, min: 0, default: null },
     verificationNotes: { type: String, default: "" },
+    photoEvidenceHash: {
+      type: String,
+      default: null,
+      match: /^[a-f0-9]{64}$/i,
+    },
+    gpsAccuracyMeters: { type: Number, min: 0, default: null },
     status: {
       type: String,
       enum: ["Sanctioned", "In Progress", "Verified", "Anomaly Detected"],

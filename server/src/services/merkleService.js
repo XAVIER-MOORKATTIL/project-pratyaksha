@@ -49,6 +49,8 @@ function computeEvidenceHash(asset) {
     elevationMeters: asset.elevationMeters,
     nearbyFeaturesCount: asset.nearbyFeaturesCount,
     verificationNotes: asset.verificationNotes,
+    photoEvidenceHash: asset.photoEvidenceHash,
+    gpsAccuracyMeters: asset.gpsAccuracyMeters,
   };
 
   return sha256(JSON.stringify(stableValue(proofData)));

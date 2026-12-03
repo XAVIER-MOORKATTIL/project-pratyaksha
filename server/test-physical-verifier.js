@@ -122,6 +122,8 @@ test("evidence hashes change when any physical telemetry field changes", () => {
     ["elevationMeters", 215],
     ["nearbyFeaturesCount", 3],
     ["verificationNotes", "Changed note."],
+    ["photoEvidenceHash", "ab".repeat(32)],
+    ["gpsAccuracyMeters", 4.5],
   ]) {
     assert.notEqual(
       computeEvidenceHash({ ...asset, [field]: changedValue }),

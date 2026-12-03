@@ -103,7 +103,15 @@ const translations = {
     status: "Current status",
     latitude: "Latitude",
     longitude: "Longitude",
-    useGps: "Use my GPS",
+    useGps: "Capture Live Hardware GPS",
+    capturingGps: "Capturing GPS…",
+    demoCoordinates: "Demo Coordinates",
+    chooseDemoCoordinates: "Choose a demo location",
+    gpsAccuracy: "GPS accuracy",
+    fieldPhotoEvidence: "Field Photo Evidence (optional)",
+    photoEvidenceHash: "Photo SHA-256",
+    hashingPhoto: "Hashing photo locally…",
+    photoHashError: "Could not compute the photo fingerprint in this browser.",
     submitting: "Submitting…",
     submit: "Submit attestation",
     cancel: "Cancel",
@@ -183,7 +191,15 @@ const translations = {
     status: "वर्तमान स्थिति",
     latitude: "अक्षांश",
     longitude: "देशांतर",
-    useGps: "मेरा GPS उपयोग करें",
+    useGps: "लाइव हार्डवेयर GPS कैप्चर करें",
+    capturingGps: "GPS कैप्चर हो रहा है…",
+    demoCoordinates: "डेमो निर्देशांक",
+    chooseDemoCoordinates: "डेमो स्थान चुनें",
+    gpsAccuracy: "GPS सटीकता",
+    fieldPhotoEvidence: "फ़ील्ड फ़ोटो प्रमाण (वैकल्पिक)",
+    photoEvidenceHash: "फ़ोटो SHA-256",
+    hashingPhoto: "फ़ोटो स्थानीय रूप से हैश हो रही है…",
+    photoHashError: "इस ब्राउज़र में फ़ोटो फ़िंगरप्रिंट नहीं बन सका।",
     submitting: "जमा हो रहा है…",
     submit: "सत्यापन जमा करें",
     cancel: "रद्द करें",
@@ -263,7 +279,15 @@ const translations = {
     status: "सध्याची स्थिती",
     latitude: "अक्षांश",
     longitude: "रेखांश",
-    useGps: "माझे GPS वापरा",
+    useGps: "लाइव्ह हार्डवेअर GPS कॅप्चर करा",
+    capturingGps: "GPS कॅप्चर होत आहे…",
+    demoCoordinates: "डेमो निर्देशांक",
+    chooseDemoCoordinates: "डेमो ठिकाण निवडा",
+    gpsAccuracy: "GPS अचूकता",
+    fieldPhotoEvidence: "फील्ड फोटो पुरावा (ऐच्छिक)",
+    photoEvidenceHash: "फोटो SHA-256",
+    hashingPhoto: "फोटो स्थानिकरीत्या हॅश होत आहे…",
+    photoHashError: "या ब्राउझरमध्ये फोटो फिंगरप्रिंट तयार करता आला नाही.",
     submitting: "सादर करत आहे…",
     submit: "पडताळणी सादर करा",
     cancel: "रद्द करा",
@@ -346,6 +370,8 @@ async function hashAssetEvidence(asset) {
     elevationMeters: asset.elevationMeters,
     nearbyFeaturesCount: asset.nearbyFeaturesCount,
     verificationNotes: asset.verificationNotes,
+    photoEvidenceHash: asset.photoEvidenceHash,
+    gpsAccuracyMeters: asset.gpsAccuracyMeters,
   };
   const canonical = JSON.stringify(stableValue(proofData));
   const digest = await window.crypto.subtle.digest(
@@ -666,6 +692,12 @@ function AttestationModal({ t, onClose, onSubmit }) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [gpsLocked, setGpsLocked] = useState(false);
+  const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState(null);
+  const [capturingGps, setCapturingGps] = useState(false);
+  const [photoEvidenceHash, setPhotoEvidenceHash] = useState(null);
+  const [photoSelected, setPhotoSelected] = useState(false);
+  const [hashingPhoto, setHashingPhoto] = useState(false);
 
   const update = (event) => {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -676,23 +708,80 @@ function AttestationModal({ t, onClose, onSubmit }) {
       setError(t("gpsError"));
       return;
     }
+    setCapturingGps(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setForm((current) => ({
           ...current,
-          latitude: coords.latitude.toFixed(6),
-          longitude: coords.longitude.toFixed(6),
+          latitude: String(coords.latitude),
+          longitude: String(coords.longitude),
         }));
+        setGpsAccuracyMeters(coords.accuracy);
+        setGpsLocked(true);
+        setCapturingGps(false);
         setError("");
       },
-      () => setError(t("gpsError")),
+      () => {
+        setCapturingGps(false);
+        setError(t("gpsError"));
+      },
       { enableHighAccuracy: true, timeout: 10000 },
     );
+  };
+
+  const useDemoCoordinates = (event) => {
+    const presets = {
+      pune: { latitude: "18.5204", longitude: "73.8567" },
+      delhi: { latitude: "28.6139", longitude: "77.2090" },
+    };
+    const preset = presets[event.target.value];
+    if (!preset) return;
+    setForm((current) => ({ ...current, ...preset }));
+    setGpsAccuracyMeters(null);
+    setGpsLocked(false);
+    setError("");
+  };
+
+  const hashPhoto = (event) => {
+    const file = event.target.files?.[0];
+    setPhotoSelected(Boolean(file));
+    setPhotoEvidenceHash(null);
+    setError("");
+    if (!file) return;
+
+    setHashingPhoto(true);
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setHashingPhoto(false);
+      setError(t("photoHashError"));
+    };
+    reader.onload = async () => {
+      try {
+        if (!(reader.result instanceof ArrayBuffer) || !window.crypto?.subtle) {
+          throw new Error("Web Crypto SHA-256 is unavailable.");
+        }
+        const digest = await window.crypto.subtle.digest("SHA-256", reader.result);
+        const hash = Array.from(new Uint8Array(digest), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+        setPhotoEvidenceHash(hash);
+      } catch {
+        setError(t("photoHashError"));
+      } finally {
+        setHashingPhoto(false);
+      }
+    };
+    reader.readAsArrayBuffer(file);
   };
 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
+    if (hashingPhoto) return;
+    if (photoSelected && !photoEvidenceHash) {
+      setError(t("photoHashError"));
+      return;
+    }
     const budget = Number(form.sanctionedBudgetINR);
     const latitude = Number(form.latitude);
     const longitude = Number(form.longitude);
@@ -726,6 +815,8 @@ function AttestationModal({ t, onClose, onSubmit }) {
         status: form.status,
         latitude,
         longitude,
+        gpsAccuracyMeters,
+        photoEvidenceHash,
         sensorMetadata: { source: "citizen-attestation" },
         satelliteMetadata: {},
       });
@@ -778,22 +869,47 @@ function AttestationModal({ t, onClose, onSubmit }) {
           </div>
           <div className="coordinates-heading">
             <span>{t("coordinates")} *</span>
-            <button type="button" className="gps-button" onClick={useGps}><Navigation size={14} /> {t("useGps")}</button>
+            <button type="button" className="gps-button" onClick={useGps} disabled={capturingGps}>
+              {capturingGps ? <LoaderCircle className="spin" size={14} /> : <Navigation size={14} />}
+              {capturingGps ? t("capturingGps") : t("useGps")}
+            </button>
           </div>
+          <label className="form-field form-full">
+            <span>{t("demoCoordinates")}</span>
+            <select defaultValue="" onChange={useDemoCoordinates}>
+              <option value="">{t("chooseDemoCoordinates")}</option>
+              <option value="pune">Pune, Maharashtra</option>
+              <option value="delhi">New Delhi</option>
+            </select>
+          </label>
           <div className="form-row">
             <label className="form-field">
               <span>{t("latitude")}</span>
-              <input name="latitude" type="number" min="6" max="38" step="any" value={form.latitude} onChange={update} required />
+              <input name="latitude" type="number" min="6" max="38" step="any" value={form.latitude} onChange={update} readOnly={gpsLocked} required />
             </label>
             <label className="form-field">
               <span>{t("longitude")}</span>
-              <input name="longitude" type="number" min="68" max="98" step="any" value={form.longitude} onChange={update} required />
+              <input name="longitude" type="number" min="68" max="98" step="any" value={form.longitude} onChange={update} readOnly={gpsLocked} required />
             </label>
           </div>
+          {gpsAccuracyMeters !== null && (
+            <p className="evidence-badge"><Navigation size={13} /> {t("gpsAccuracy")}: ±{gpsAccuracyMeters.toFixed(1)} m</p>
+          )}
+          <label className="form-field form-full">
+            <span>{t("fieldPhotoEvidence")}</span>
+            <input className="evidence-file-input" type="file" accept="image/*" onChange={hashPhoto} disabled={hashingPhoto} />
+          </label>
+          {hashingPhoto && <p className="evidence-status">{t("hashingPhoto")}</p>}
+          {photoEvidenceHash && (
+            <div className="evidence-hash">
+              <span>{t("photoEvidenceHash")}</span>
+              <code>{photoEvidenceHash}</code>
+            </div>
+          )}
           {error && <p className="form-error" role="alert"><AlertTriangle size={15} /> {error}</p>}
           <div className="modal-actions">
             <button type="button" className="button button-light" onClick={onClose} disabled={submitting}>{t("cancel")}</button>
-            <button type="submit" className="button button-green" disabled={submitting}>
+            <button type="submit" className="button button-green" disabled={submitting || hashingPhoto}>
               {submitting ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}
               {submitting ? t("submitting") : t("submit")}
             </button>
