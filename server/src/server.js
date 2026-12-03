@@ -1,0 +1,100 @@
+require("dotenv").config();
+
+const cors = require("cors");
+const express = require("express");
+const mongoose = require("mongoose");
+const Asset = require("./models/Asset");
+const { createAssetWithProof } = require("./services/assetService");
+const { getLiveMerkleRoot, verifyChain } = require("./services/merkleService");
+
+const app = express();
+app.use(cors({ origin: "*" }));
+app.use(express.json());
+
+app.get("/api/assets", async (req, res, next) => {
+  try {
+    const assets = await Asset.find({}).sort({ createdAt: 1, _id: 1 }).lean();
+    const merkleRoot = await getLiveMerkleRoot(assets);
+    res.json({ assets, merkleRoot });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/assets", async (req, res, next) => {
+  try {
+    const {
+      title,
+      state,
+      district,
+      sanctionedBudgetINR,
+      status,
+      latitude,
+      longitude,
+      sensorMetadata,
+      satelliteMetadata,
+    } = req.body;
+
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      return res.status(400).json({
+        error: "latitude and longitude must be valid numbers.",
+      });
+    }
+
+    const asset = await createAssetWithProof({
+      title,
+      state,
+      district,
+      sanctionedBudgetINR,
+      status,
+      location: { type: "Point", coordinates: [longitude, latitude] },
+      sensorMetadata,
+      satelliteMetadata,
+    });
+
+    res.status(201).json(asset);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/verify-chain", async (req, res, next) => {
+  try {
+    res.json(await verifyChain());
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) {
+    return next(error);
+  }
+  if (error.name === "ValidationError" || error.name === "CastError") {
+    return res.status(400).json({ error: error.message });
+  }
+  console.error(error);
+  return res.status(500).json({ error: "Internal server error." });
+});
+
+async function start() {
+  const { MONGO_URI } = process.env;
+  const port = process.env.PORT || 5000;
+  if (!MONGO_URI || MONGO_URI === "YOUR_MONGODB_ATLAS_URI_HERE") {
+    throw new Error("Set MONGO_URI in server/.env to your MongoDB Atlas URI.");
+  }
+
+  await mongoose.connect(MONGO_URI);
+  app.listen(port, () => {
+    console.log(`Project Pratyaksha API listening on port ${port}`);
+  });
+}
+
+if (require.main === module) {
+  start().catch((error) => {
+    console.error("Failed to start API:", error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = app;

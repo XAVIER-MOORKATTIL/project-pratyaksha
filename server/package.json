@@ -1,0 +1,18 @@
+{
+  "name": "project-pratyaksha-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-Trust Civic Proof & National Telemetry Engine API",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/seed.js",
+    "check": "node --check src/server.js && node --check src/seed.js && node --check src/models/Asset.js && node --check src/services/merkleService.js && node --check src/services/assetService.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  }
+}

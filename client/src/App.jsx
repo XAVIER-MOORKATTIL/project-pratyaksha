@@ -1,0 +1,968 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import L from "leaflet";
+import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BadgeCheck,
+  Check,
+  CheckCircle2,
+  Clock3,
+  FileCheck2,
+  Globe2,
+  Hash,
+  Landmark,
+  LoaderCircle,
+  MapPin,
+  Navigation,
+  Plus,
+  Radio,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Wifi,
+  WifiOff,
+  X,
+} from "lucide-react";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const CACHE_KEY = "pratyaksha.verified-ledger.v1";
+const INDIA_CENTER = [22.5, 79];
+
+const translations = {
+  en: {
+    title: "Project Pratyaksha — Ground-Truth Ledger",
+    subtitle: "Public infrastructure, independently verifiable.",
+    brandTagline: "PUBLIC WORKS · PUBLIC PROOF",
+    modalEyebrow: "PROJECT PRATYAKSHA",
+    footerLabel: "PUBLIC LEDGER",
+    mapLegend: "Map legend",
+    languageLabel: "Language",
+    genesis: "GENESIS",
+    chainStatus: "LIVE CRYPTOGRAPHIC CHAIN",
+    verified: "VERIFIED",
+    tampered: "TAMPERED",
+    syncing: "SYNCING",
+    merkleRoot: "LIVE MERKLE ROOT",
+    offlineFirst: "OFFLINE-FIRST",
+    online: "Online · live ledger",
+    offline: "Offline · showing cached ledger",
+    slowNetwork: "2G · showing cached ledger",
+    syncingLedger: "Connecting to ledger…",
+    totalAssets: "TOTAL ASSETS",
+    committedBudget: "SANCTIONED BUDGET",
+    anomalies: "ANOMALIES FLAGGED",
+    publicLedger: "Public asset ledger",
+    ledgerHint: "Select an asset on the map or in the ledger to inspect its proof.",
+    indiaMap: "INDIA · LIVE ASSET MAP",
+    verifiedStatus: "Verified",
+    inProgress: "In Progress",
+    anomalyDetected: "Anomaly Detected",
+    sanctioned: "Sanctioned",
+    ledgerEntries: "LEDGER ENTRIES",
+    mapLoading: "Loading verified assets…",
+    noAssets: "No assets are available yet.",
+    viewProof: "View proof",
+    close: "Close",
+    proofTitle: "Asset proof",
+    sanctionedBudget: "Sanctioned budget",
+    coordinates: "GPS coordinates",
+    evidenceHash: "EVIDENCE HASH",
+    previousHash: "PREVIOUS HASH",
+    createdAt: "RECORDED",
+    verifyProof: "Verify proof",
+    verifying: "Verifying…",
+    proofValid: "Proof verified — evidence hash matches.",
+    proofInvalid: "Proof verification failed — hash mismatch or chain is invalid.",
+    proofUnavailable: "Cryptographic verification is unavailable in this browser.",
+    citizenAttestation: "Submit citizen attestation",
+    formIntro: "Add a public asset to the shared ground-truth ledger.",
+    projectTitle: "Project / asset name",
+    state: "State",
+    district: "District",
+    budget: "Sanctioned budget (₹)",
+    status: "Current status",
+    latitude: "Latitude",
+    longitude: "Longitude",
+    useGps: "Use my GPS",
+    submitting: "Submitting…",
+    submit: "Submit attestation",
+    cancel: "Cancel",
+    required: "This field is required.",
+    invalidBudget: "Enter a budget greater than zero.",
+    invalidCoordinates: "Enter valid coordinates for India.",
+    gpsError: "Unable to access GPS. Enter the coordinates manually.",
+    submitSuccess: "Attestation recorded and added to the ledger.",
+    submitError: "Could not submit attestation.",
+    refresh: "Refresh ledger",
+    loading: "Loading",
+    footer: "An open ledger for public works. Every record carries a verifiable cryptographic proof.",
+    hashCopied: "Hash copied",
+    closeDialog: "Close dialog",
+  },
+  hi: {
+    title: "प्रोजेक्ट प्रत्यक्ष — ज़मीनी-सत्य लेखा",
+    subtitle: "सार्वजनिक बुनियादी ढाँचा, स्वतंत्र रूप से सत्यापन योग्य।",
+    brandTagline: "सार्वजनिक कार्य · सार्वजनिक प्रमाण",
+    modalEyebrow: "प्रोजेक्ट प्रत्यक्ष",
+    footerLabel: "सार्वजनिक लेखा",
+    mapLegend: "मानचित्र संकेत",
+    languageLabel: "भाषा",
+    genesis: "आरंभ",
+    chainStatus: "लाइव क्रिप्टोग्राफ़िक चेन",
+    verified: "सत्यापित",
+    tampered: "छेड़छाड़",
+    syncing: "सिंक हो रहा है",
+    merkleRoot: "लाइव मर्कल रूट",
+    offlineFirst: "ऑफ़लाइन-प्रथम",
+    online: "ऑनलाइन · लाइव लेखा",
+    offline: "ऑफ़लाइन · कैश किया लेखा दिख रहा है",
+    slowNetwork: "2G · कैश किया लेखा दिख रहा है",
+    syncingLedger: "लेखे से कनेक्ट हो रहा है…",
+    totalAssets: "कुल परिसंपत्तियाँ",
+    committedBudget: "स्वीकृत बजट",
+    anomalies: "चिह्नित विसंगतियाँ",
+    publicLedger: "सार्वजनिक परिसंपत्ति लेखा",
+    ledgerHint: "प्रमाण देखने के लिए मानचित्र या लेखे में कोई परिसंपत्ति चुनें।",
+    indiaMap: "भारत · लाइव परिसंपत्ति मानचित्र",
+    verifiedStatus: "सत्यापित",
+    inProgress: "कार्य प्रगति पर",
+    anomalyDetected: "विसंगति मिली",
+    sanctioned: "स्वीकृत",
+    ledgerEntries: "लेखा प्रविष्टियाँ",
+    mapLoading: "सत्यापित परिसंपत्तियाँ लोड हो रही हैं…",
+    noAssets: "अभी कोई परिसंपत्ति उपलब्ध नहीं है।",
+    viewProof: "प्रमाण देखें",
+    close: "बंद करें",
+    proofTitle: "परिसंपत्ति प्रमाण",
+    sanctionedBudget: "स्वीकृत बजट",
+    coordinates: "जीपीएस निर्देशांक",
+    evidenceHash: "प्रमाण हैश",
+    previousHash: "पिछला हैश",
+    createdAt: "दर्ज किया गया",
+    verifyProof: "प्रमाण सत्यापित करें",
+    verifying: "सत्यापन हो रहा है…",
+    proofValid: "प्रमाण सत्यापित — हैश मेल खाता है।",
+    proofInvalid: "प्रमाण सत्यापन विफल — हैश मेल नहीं खाता या चेन अमान्य है।",
+    proofUnavailable: "इस ब्राउज़र में क्रिप्टोग्राफ़िक सत्यापन उपलब्ध नहीं है।",
+    citizenAttestation: "नागरिक सत्यापन जमा करें",
+    formIntro: "साझा ज़मीनी-सत्य लेखे में सार्वजनिक परिसंपत्ति जोड़ें।",
+    projectTitle: "परियोजना / परिसंपत्ति का नाम",
+    state: "राज्य",
+    district: "ज़िला",
+    budget: "स्वीकृत बजट (₹)",
+    status: "वर्तमान स्थिति",
+    latitude: "अक्षांश",
+    longitude: "देशांतर",
+    useGps: "मेरा GPS उपयोग करें",
+    submitting: "जमा हो रहा है…",
+    submit: "सत्यापन जमा करें",
+    cancel: "रद्द करें",
+    required: "यह फ़ील्ड आवश्यक है।",
+    invalidBudget: "शून्य से अधिक बजट दर्ज करें।",
+    invalidCoordinates: "भारत के लिए मान्य निर्देशांक दर्ज करें।",
+    gpsError: "GPS उपलब्ध नहीं है। निर्देशांक स्वयं दर्ज करें।",
+    submitSuccess: "सत्यापन दर्ज करके लेखे में जोड़ दिया गया।",
+    submitError: "सत्यापन जमा नहीं हो सका।",
+    refresh: "लेखा रीफ़्रेश करें",
+    loading: "लोड हो रहा है",
+    footer: "सार्वजनिक कार्यों के लिए खुला लेखा। हर रिकॉर्ड में सत्यापन योग्य क्रिप्टोग्राफ़िक प्रमाण है।",
+    hashCopied: "हैश कॉपी किया गया",
+    closeDialog: "संवाद बंद करें",
+  },
+  mr: {
+    title: "प्रकल्प प्रत्यक्ष — जमिनीवरील सत्य नोंदवही",
+    subtitle: "सार्वजनिक पायाभूत सुविधा, स्वतंत्रपणे पडताळता येण्याजोगी.",
+    brandTagline: "सार्वजनिक कामे · सार्वजनिक पुरावा",
+    modalEyebrow: "प्रकल्प प्रत्यक्ष",
+    footerLabel: "सार्वजनिक नोंदवही",
+    mapLegend: "नकाशा संकेत",
+    languageLabel: "भाषा",
+    genesis: "आरंभ",
+    chainStatus: "थेट क्रिप्टोग्राफिक साखळी",
+    verified: "पडताळले",
+    tampered: "छेडछाड",
+    syncing: "समक्रमित होत आहे",
+    merkleRoot: "थेट मर्कल रूट",
+    offlineFirst: "ऑफलाइन-प्रथम",
+    online: "ऑनलाइन · थेट नोंदवही",
+    offline: "ऑफलाइन · कॅश केलेली नोंदवही",
+    slowNetwork: "2G · कॅश केलेली नोंदवही",
+    syncingLedger: "नोंदवहीशी जोडत आहे…",
+    totalAssets: "एकूण मालमत्ता",
+    committedBudget: "मंजूर अर्थसंकल्प",
+    anomalies: "नोंदवलेल्या विसंगती",
+    publicLedger: "सार्वजनिक मालमत्ता नोंदवही",
+    ledgerHint: "पुरावा पाहण्यासाठी नकाशावर किंवा नोंदवहीत मालमत्ता निवडा.",
+    indiaMap: "भारत · थेट मालमत्ता नकाशा",
+    verifiedStatus: "पडताळले",
+    inProgress: "काम सुरू",
+    anomalyDetected: "विसंगती आढळली",
+    sanctioned: "मंजूर",
+    ledgerEntries: "नोंदवहीतील नोंदी",
+    mapLoading: "पडताळलेल्या मालमत्ता लोड होत आहेत…",
+    noAssets: "अद्याप कोणतीही मालमत्ता उपलब्ध नाही.",
+    viewProof: "पुरावा पहा",
+    close: "बंद करा",
+    proofTitle: "मालमत्तेचा पुरावा",
+    sanctionedBudget: "मंजूर अर्थसंकल्प",
+    coordinates: "GPS निर्देशांक",
+    evidenceHash: "पुरावा हॅश",
+    previousHash: "मागील हॅश",
+    createdAt: "नोंदवले",
+    verifyProof: "पुरावा पडताळा",
+    verifying: "पडताळत आहे…",
+    proofValid: "पुरावा पडताळला — हॅश जुळतो.",
+    proofInvalid: "पुरावा पडताळणी अयशस्वी — हॅश जुळत नाही किंवा साखळी अवैध आहे.",
+    proofUnavailable: "या ब्राउझरमध्ये क्रिप्टोग्राफिक पडताळणी उपलब्ध नाही.",
+    citizenAttestation: "नागरिक पडताळणी सादर करा",
+    formIntro: "सामायिक जमिनीवरील सत्य नोंदवहीत सार्वजनिक मालमत्ता जोडा.",
+    projectTitle: "प्रकल्प / मालमत्तेचे नाव",
+    state: "राज्य",
+    district: "जिल्हा",
+    budget: "मंजूर अर्थसंकल्प (₹)",
+    status: "सध्याची स्थिती",
+    latitude: "अक्षांश",
+    longitude: "रेखांश",
+    useGps: "माझे GPS वापरा",
+    submitting: "सादर करत आहे…",
+    submit: "पडताळणी सादर करा",
+    cancel: "रद्द करा",
+    required: "हे क्षेत्र आवश्यक आहे.",
+    invalidBudget: "शून्यापेक्षा अधिक अर्थसंकल्प भरा.",
+    invalidCoordinates: "भारतासाठी योग्य निर्देशांक भरा.",
+    gpsError: "GPS उपलब्ध नाही. निर्देशांक स्वतः भरा.",
+    submitSuccess: "पडताळणी नोंदवून नोंदवहीत जोडली.",
+    submitError: "पडताळणी सादर करता आली नाही.",
+    refresh: "नोंदवही ताजी करा",
+    loading: "लोड होत आहे",
+    footer: "सार्वजनिक कामांसाठी खुली नोंदवही. प्रत्येक नोंदीसोबत पडताळता येणारा क्रिप्टोग्राफिक पुरावा आहे.",
+    hashCopied: "हॅश कॉपी केला",
+    closeDialog: "संवाद बंद करा",
+  },
+};
+
+const statusInfo = {
+  Verified: { key: "verifiedStatus", color: "#138a59" },
+  "In Progress": { key: "inProgress", color: "#d98a12" },
+  "Anomaly Detected": { key: "anomalyDetected", color: "#d8473f" },
+  Sanctioned: { key: "sanctioned", color: "#3478bc" },
+};
+
+function readCachedLedger() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    if (
+      cached?.chain?.valid === true &&
+      Array.isArray(cached.assets) &&
+      cached.chain.merkleRoot === cached.assetsMerkleRoot
+    ) {
+      return cached;
+    }
+  } catch (error) {
+    console.warn("Unable to read the cached verified ledger.", error);
+  }
+  return null;
+}
+
+function getConnectionType() {
+  return navigator.connection?.effectiveType || "";
+}
+
+function isSlowConnection() {
+  return ["slow-2g", "2g"].includes(getConnectionType());
+}
+
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.keys(value)
+      .sort()
+      .reduce((sorted, key) => {
+        if (value[key] !== undefined) sorted[key] = stableValue(value[key]);
+        return sorted;
+      }, {});
+  }
+  return value;
+}
+
+async function hashAssetEvidence(asset) {
+  if (!globalThis.crypto?.subtle || !globalThis.TextEncoder) {
+    throw new Error("crypto-unavailable");
+  }
+  const proofData = {
+    title: asset.title,
+    state: asset.state,
+    district: asset.district,
+    sanctionedBudgetINR: asset.sanctionedBudgetINR,
+    status: asset.status,
+    coordinates: asset.location.coordinates,
+    createdAt: new Date(asset.createdAt).toISOString(),
+    sensorMetadata: asset.sensorMetadata || {},
+    satelliteMetadata: asset.satelliteMetadata || {},
+  };
+  const canonical = JSON.stringify(stableValue(proofData));
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(canonical),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function formatCurrency(value, language) {
+  const locale = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" }[language];
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value || 0);
+}
+
+function formatBudget(value, language, t) {
+  const locale = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" }[language];
+  if (value >= 10_000_000) {
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(
+      value / 10_000_000,
+    )} ${language === "en" ? "crore" : language === "hi" ? "करोड़" : "कोटी"}`;
+  }
+  if (value >= 100_000) {
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(
+      value / 100_000,
+    )} ${language === "en" ? "lakh" : language === "hi" ? "लाख" : "लाख"}`;
+  }
+  return formatCurrency(value, language);
+}
+
+function formatDate(value, language) {
+  if (!value) return "—";
+  const locale = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" }[language];
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function markerFor(status) {
+  const color = statusInfo[status]?.color || "#3478bc";
+  return L.divIcon({
+    className: "asset-marker-shell",
+    html: `<span class="asset-marker" style="--marker-color:${color}"></span>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
+}
+
+function MapResizer({ assets }) {
+  const map = useMap();
+  useEffect(() => {
+    const timer = window.setTimeout(() => map.invalidateSize(), 100);
+    return () => window.clearTimeout(timer);
+  }, [assets.length, map]);
+  return null;
+}
+
+function StatusBadge({ status, t }) {
+  const info = statusInfo[status] || statusInfo.Sanctioned;
+  return (
+    <span className={`status-pill status-${status.toLowerCase().replaceAll(" ", "-")}`}>
+      <span className="status-dot" />
+      {t(info.key)}
+    </span>
+  );
+}
+
+function ProofDrawer({ asset, chain, language, t, onClose }) {
+  const [verification, setVerification] = useState("idle");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setVerification("idle");
+  }, [asset?._id]);
+
+  if (!asset) return null;
+
+  const [longitude, latitude] = asset.location?.coordinates || [];
+  const verifyProof = async () => {
+    setVerification("checking");
+    try {
+      const actualHash = await hashAssetEvidence(asset);
+      setVerification(
+        actualHash === asset.evidenceHash && chain?.valid
+          ? "valid"
+          : "invalid",
+      );
+    } catch (error) {
+      setVerification(error.message === "crypto-unavailable" ? "unavailable" : "invalid");
+    }
+  };
+
+  const copyHash = async () => {
+    try {
+      await navigator.clipboard.writeText(asset.evidenceHash);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <aside className="proof-drawer" aria-label={t("proofTitle")} aria-live="polite">
+      <div className="drawer-topline">
+        <div className="drawer-kicker"><FileCheck2 size={15} /> {t("proofTitle")}</div>
+        <button className="icon-button" onClick={onClose} aria-label={t("close")}>
+          <X size={18} />
+        </button>
+      </div>
+      <h3>{asset.title}</h3>
+      <p className="drawer-location">{asset.district}, {asset.state}</p>
+      <StatusBadge status={asset.status} t={t} />
+
+      <div className="proof-budget">
+        <span>{t("sanctionedBudget")}</span>
+        <strong>{formatBudget(asset.sanctionedBudgetINR, language, t)}</strong>
+        <small>{formatCurrency(asset.sanctionedBudgetINR, language)}</small>
+      </div>
+
+      <div className="proof-details">
+        <div className="proof-detail">
+          <span><MapPin size={14} /> {t("coordinates")}</span>
+          <strong>{Number(latitude).toFixed(5)}, {Number(longitude).toFixed(5)}</strong>
+        </div>
+        <div className="proof-detail">
+          <span><Clock3 size={14} /> {t("createdAt")}</span>
+          <strong>{formatDate(asset.createdAt, language)}</strong>
+        </div>
+        <div className="proof-hash">
+          <span><Hash size={14} /> {t("evidenceHash")}</span>
+          <button onClick={copyHash} className="hash-copy" title={asset.evidenceHash}>
+            {copied ? t("hashCopied") : asset.evidenceHash}
+          </button>
+        </div>
+        <div className="proof-hash previous-hash">
+          <span><Hash size={14} /> {t("previousHash")}</span>
+          <code>{asset.previousHash || t("genesis")}</code>
+        </div>
+      </div>
+
+      {verification !== "idle" && verification !== "checking" && (
+        <p className={`proof-result proof-result-${verification}`}>
+          {verification === "valid" ? <CheckCircle2 size={16} /> : <ShieldAlert size={16} />}
+          {t(
+            verification === "valid"
+              ? "proofValid"
+              : verification === "unavailable"
+                ? "proofUnavailable"
+                : "proofInvalid",
+          )}
+        </p>
+      )}
+      <button className="button button-dark proof-verify" onClick={verifyProof} disabled={verification === "checking"}>
+        {verification === "checking" ? <LoaderCircle className="spin" size={16} /> : <ShieldCheck size={16} />}
+        {verification === "checking" ? t("verifying") : t("verifyProof")}
+      </button>
+    </aside>
+  );
+}
+
+function AttestationModal({ t, onClose, onSubmit }) {
+  const [form, setForm] = useState({
+    title: "",
+    state: "",
+    district: "",
+    sanctionedBudgetINR: "",
+    status: "Sanctioned",
+    latitude: "",
+    longitude: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const update = (event) => {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  };
+
+  const useGps = () => {
+    if (!navigator.geolocation) {
+      setError(t("gpsError"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setForm((current) => ({
+          ...current,
+          latitude: coords.latitude.toFixed(6),
+          longitude: coords.longitude.toFixed(6),
+        }));
+        setError("");
+      },
+      () => setError(t("gpsError")),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    const budget = Number(form.sanctionedBudgetINR);
+    const latitude = Number(form.latitude);
+    const longitude = Number(form.longitude);
+    if (!form.title.trim() || !form.state.trim() || !form.district.trim()) {
+      setError(t("required"));
+      return;
+    }
+    if (!Number.isFinite(budget) || budget <= 0) {
+      setError(t("invalidBudget"));
+      return;
+    }
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < 6 ||
+      latitude > 38 ||
+      longitude < 68 ||
+      longitude > 98
+    ) {
+      setError(t("invalidCoordinates"));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        title: form.title.trim(),
+        state: form.state.trim(),
+        district: form.district.trim(),
+        sanctionedBudgetINR: budget,
+        status: form.status,
+        latitude,
+        longitude,
+        sensorMetadata: { source: "citizen-attestation" },
+        satelliteMetadata: {},
+      });
+    } catch (submitError) {
+      setError(submitError.message || t("submitError"));
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="attestation-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div className="modal-heading">
+          <div className="modal-icon"><Landmark size={21} /></div>
+          <button className="icon-button" onClick={onClose} aria-label={t("closeDialog")} disabled={submitting}>
+            <X size={19} />
+          </button>
+        </div>
+        <p className="section-eyebrow">{t("modalEyebrow")}</p>
+        <h2 id="modal-title">{t("citizenAttestation")}</h2>
+        <p className="modal-intro">{t("formIntro")}</p>
+        <form onSubmit={submit}>
+          <label className="form-field form-full">
+            <span>{t("projectTitle")} *</span>
+            <input name="title" value={form.title} onChange={update} required maxLength={140} />
+          </label>
+          <div className="form-row">
+            <label className="form-field">
+              <span>{t("state")} *</span>
+              <input name="state" value={form.state} onChange={update} required maxLength={80} />
+            </label>
+            <label className="form-field">
+              <span>{t("district")} *</span>
+              <input name="district" value={form.district} onChange={update} required maxLength={80} />
+            </label>
+          </div>
+          <div className="form-row">
+            <label className="form-field">
+              <span>{t("budget")} *</span>
+              <input name="sanctionedBudgetINR" type="number" min="1" step="1" value={form.sanctionedBudgetINR} onChange={update} required />
+            </label>
+            <label className="form-field">
+              <span>{t("status")}</span>
+              <select name="status" value={form.status} onChange={update}>
+                {Object.keys(statusInfo).map((status) => (
+                  <option value={status} key={status}>{t(statusInfo[status].key)}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="coordinates-heading">
+            <span>{t("coordinates")} *</span>
+            <button type="button" className="gps-button" onClick={useGps}><Navigation size={14} /> {t("useGps")}</button>
+          </div>
+          <div className="form-row">
+            <label className="form-field">
+              <span>{t("latitude")}</span>
+              <input name="latitude" type="number" min="6" max="38" step="any" value={form.latitude} onChange={update} required />
+            </label>
+            <label className="form-field">
+              <span>{t("longitude")}</span>
+              <input name="longitude" type="number" min="68" max="98" step="any" value={form.longitude} onChange={update} required />
+            </label>
+          </div>
+          {error && <p className="form-error" role="alert"><AlertTriangle size={15} /> {error}</p>}
+          <div className="modal-actions">
+            <button type="button" className="button button-light" onClick={onClose} disabled={submitting}>{t("cancel")}</button>
+            <button type="submit" className="button button-green" disabled={submitting}>
+              {submitting ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}
+              {submitting ? t("submitting") : t("submit")}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+export default function App() {
+  const [language, setLanguage] = useState("en");
+  const [assets, setAssets] = useState([]);
+  const [chain, setChain] = useState(null);
+  const [syncState, setSyncState] = useState("checking");
+  const [ledgerError, setLedgerError] = useState("");
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [selectedAsset, setSelectedAsset] = useState(null);
+  const [showAttestation, setShowAttestation] = useState(false);
+  const [notice, setNotice] = useState("");
+  const t = (key) => translations[language][key] || translations.en[key] || key;
+
+  const refreshLedger = useCallback(async () => {
+    if (!navigator.onLine) {
+      setSyncState("offline");
+      return false;
+    }
+
+    const slow = isSlowConnection();
+    setSyncState(slow ? "slow" : "syncing");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const [chainResponse, assetsResponse] = await Promise.all([
+        fetch(`${API_BASE}/api/verify-chain`, { signal: controller.signal, cache: "no-store" }),
+        fetch(`${API_BASE}/api/assets`, { signal: controller.signal, cache: "no-store" }),
+      ]);
+      if (!chainResponse.ok || !assetsResponse.ok) {
+        throw new Error(`Backend returned HTTP ${!chainResponse.ok ? chainResponse.status : assetsResponse.status}.`);
+      }
+      const [nextChain, ledger] = await Promise.all([
+        chainResponse.json(),
+        assetsResponse.json(),
+      ]);
+      if (!Array.isArray(ledger.assets) || typeof ledger.merkleRoot !== "string") {
+        throw new Error("The backend returned an invalid asset ledger.");
+      }
+      const rootMatches = nextChain.merkleRoot === ledger.merkleRoot;
+      const displayedChain = rootMatches
+        ? nextChain
+        : { ...nextChain, valid: false };
+      setAssets(ledger.assets);
+      setChain(displayedChain);
+      setLastUpdated(new Date().toISOString());
+      setLedgerError(
+        rootMatches
+          ? ""
+          : "The chain and asset responses disagree. Refresh to retry.",
+      );
+      setSyncState(slow ? "slow" : "online");
+
+      if (nextChain.valid === true && rootMatches) {
+        try {
+          localStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({
+              chain: nextChain,
+              assets: ledger.assets,
+              assetsMerkleRoot: ledger.merkleRoot,
+              savedAt: new Date().toISOString(),
+            }),
+          );
+        } catch (error) {
+          console.warn("Unable to cache the verified ledger.", error);
+        }
+      }
+      return nextChain.valid === true && rootMatches;
+    } catch (error) {
+      setSyncState(navigator.onLine ? (slow ? "slow" : "offline") : "offline");
+      setLedgerError(
+        error.name === "AbortError"
+          ? "The ledger request timed out. Showing the last verified copy if available."
+          : error.message,
+      );
+      return false;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }, []);
+
+  useEffect(() => {
+    const cached = readCachedLedger();
+    if (cached) {
+      setAssets(cached.assets);
+      setChain(cached.chain);
+      setLastUpdated(cached.savedAt);
+      setSyncState(navigator.onLine ? (isSlowConnection() ? "slow" : "syncing") : "offline");
+    }
+    refreshLedger();
+
+    const onOffline = () => setSyncState("offline");
+    const onOnline = () => refreshLedger();
+    const connection = navigator.connection;
+    const onConnectionChange = () => {
+      if (isSlowConnection()) setSyncState("slow");
+      else if (navigator.onLine) refreshLedger();
+    };
+    const interval = window.setInterval(refreshLedger, 60000);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    connection?.addEventListener?.("change", onConnectionChange);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      connection?.removeEventListener?.("change", onConnectionChange);
+    };
+  }, [refreshLedger]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 3800);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const totalBudget = useMemo(
+    () => assets.reduce((sum, asset) => sum + (Number(asset.sanctionedBudgetINR) || 0), 0),
+    [assets],
+  );
+  const anomalyCount = assets.filter((asset) => asset.status === "Anomaly Detected").length;
+  const verifiedCount = assets.filter((asset) => asset.status === "Verified").length;
+  const connectionLabel = {
+    online: t("online"),
+    slow: t("slowNetwork"),
+    offline: t("offline"),
+    syncing: t("syncingLedger"),
+    checking: t("syncingLedger"),
+  }[syncState];
+
+  const submitAsset = async (payload) => {
+    const response = await fetch(`${API_BASE}/api/assets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || `${t("submitError")} (HTTP ${response.status})`);
+    }
+    setShowAttestation(false);
+    setSelectedAsset(result);
+    setNotice(t("submitSuccess"));
+    await refreshLedger();
+  };
+
+  const validChain = chain?.valid === true;
+  const mapAssets = assets.filter(
+    (asset) =>
+      Number.isFinite(asset.location?.coordinates?.[0]) &&
+      Number.isFinite(asset.location?.coordinates?.[1]),
+  );
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand-mark" href="#" aria-label="Project Pratyaksha">
+          <span className="brand-symbol"><Landmark size={22} strokeWidth={1.8} /></span>
+          <span className="brand-copy">
+            <strong>PRATYAKSHA</strong>
+            <span>{t("brandTagline")}</span>
+          </span>
+        </a>
+        <div className="topbar-tools">
+          <div className={`chain-card ${chain ? (validChain ? "chain-valid" : "chain-invalid") : "chain-pending"}`}>
+            <div className="chain-card-heading">
+              {validChain ? <ShieldCheck size={17} /> : chain ? <ShieldAlert size={17} /> : <LoaderCircle className="spin" size={16} />}
+              <span>{t("chainStatus")}</span>
+              <strong>{chain ? t(validChain ? "verified" : "tampered") : t("syncing")}</strong>
+            </div>
+            <div className="root-line">
+              <span>{t("merkleRoot")}</span>
+              <code title={chain?.merkleRoot || ""}>{chain?.merkleRoot || "—"}</code>
+            </div>
+          </div>
+          <div className="offline-indicator" title={connectionLabel}>
+            {syncState === "offline" ? <WifiOff size={16} /> : syncState === "slow" ? <Radio size={16} /> : <Wifi size={16} />}
+            <span className="offline-label">{t("offlineFirst")}</span>
+            <span className={`connection-dot connection-${syncState}`} />
+          </div>
+          <label className="language-control">
+            <Globe2 size={16} />
+            <select value={language} onChange={(event) => setLanguage(event.target.value)} aria-label={t("languageLabel")}>
+              <option value="en">English</option>
+              <option value="hi">हिन्दी</option>
+              <option value="mr">मराठी</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <main>
+        <section className="hero-section">
+          <div className="hero-copy">
+            <p className="section-eyebrow"><span className="eyebrow-line" /> {t("publicLedger")}</p>
+            <h1>{t("title")}</h1>
+            <p className="hero-subtitle">{t("subtitle")}</p>
+          </div>
+          <button className="button button-green add-asset-button" onClick={() => setShowAttestation(true)}>
+            <Plus size={17} /> {t("citizenAttestation")}
+          </button>
+        </section>
+
+        <section className="stats-grid" aria-label={t("publicLedger")}>
+          <article className="stat-card">
+            <div className="stat-icon stat-icon-green"><Landmark size={18} /></div>
+            <div><span>{t("totalAssets")}</span><strong>{assets.length.toLocaleString("en-IN")}</strong></div>
+            <span className="stat-foot"><BadgeCheck size={13} /> {verifiedCount} {t("verifiedStatus")}</span>
+          </article>
+          <article className="stat-card">
+            <div className="stat-icon stat-icon-blue"><ArrowUpRight size={18} /></div>
+            <div><span>{t("committedBudget")}</span><strong className="stat-currency">{formatCurrency(totalBudget, language)}</strong></div>
+            <span className="stat-foot">{formatBudget(totalBudget, language, t)}</span>
+          </article>
+          <article className="stat-card">
+            <div className="stat-icon stat-icon-red"><AlertTriangle size={18} /></div>
+            <div><span>{t("anomalies")}</span><strong>{anomalyCount.toLocaleString("en-IN")}</strong></div>
+            <span className="stat-foot">{anomalyCount ? t("anomalyDetected") : t("verifiedStatus")}</span>
+          </article>
+          <div className={`sync-summary sync-${syncState}`}>
+            <span className="sync-summary-icon">{syncState === "offline" ? <WifiOff size={16} /> : <RefreshCw size={16} className={syncState === "syncing" ? "spin" : ""} />}</span>
+            <div><strong>{t("offlineFirst")}</strong><span>{connectionLabel}</span></div>
+            <button onClick={refreshLedger} aria-label={t("refresh")} title={t("refresh")}><RefreshCw size={16} /></button>
+          </div>
+        </section>
+
+        {ledgerError && assets.length === 0 && (
+          <div className="error-banner" role="status"><AlertTriangle size={17} /> {ledgerError}</div>
+        )}
+
+        <section className="workspace-grid">
+          <div className="map-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="section-eyebrow">{t("indiaMap")}</p>
+                <h2>{t("publicLedger")}</h2>
+                <p>{t("ledgerHint")}</p>
+              </div>
+              <div className="map-legend" aria-label={t("mapLegend")}>
+                <span><i className="legend-dot legend-verified" />{t("verifiedStatus")}</span>
+                <span><i className="legend-dot legend-progress" />{t("inProgress")}</span>
+                <span><i className="legend-dot legend-anomaly" />{t("anomalyDetected")}</span>
+              </div>
+            </div>
+            <div className="map-canvas">
+              {assets.length === 0 && syncState === "checking" ? (
+                <div className="map-loading"><LoaderCircle className="spin" size={23} /> {t("mapLoading")}</div>
+              ) : (
+                <MapContainer center={INDIA_CENTER} zoom={4.5} scrollWheelZoom className="leaflet-map">
+                  <MapResizer assets={mapAssets} />
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  {mapAssets.map((asset) => {
+                    const [longitude, latitude] = asset.location.coordinates;
+                    return (
+                      <Marker
+                        key={asset._id}
+                        position={[latitude, longitude]}
+                        icon={markerFor(asset.status)}
+                        eventHandlers={{ click: () => setSelectedAsset(asset) }}
+                      />
+                    );
+                  })}
+                </MapContainer>
+              )}
+              <div className="map-caption"><span className="map-live-dot" /> {t("indiaMap")}</div>
+              {selectedAsset && (
+                <ProofDrawer
+                  asset={selectedAsset}
+                  chain={chain}
+                  language={language}
+                  t={t}
+                  onClose={() => setSelectedAsset(null)}
+                />
+              )}
+            </div>
+          </div>
+
+          <aside className="ledger-panel">
+            <div className="ledger-panel-heading">
+              <div>
+                <p className="section-eyebrow">{t("ledgerEntries")}</p>
+                <h2>{assets.length.toString().padStart(2, "0")} <span>/ {t("totalAssets").toLowerCase()}</span></h2>
+              </div>
+              <span className={`ledger-health ${validChain ? "health-good" : "health-bad"}`} title={validChain ? t("verified") : t("tampered")}>
+                {validChain ? <Check size={16} /> : <ShieldAlert size={16} />}
+              </span>
+            </div>
+            <div className="ledger-list">
+              {assets.length === 0 ? (
+                <div className="empty-ledger">
+                  {syncState === "checking" ? <LoaderCircle className="spin" size={21} /> : <MapPin size={21} />}
+                  <p>{assets.length === 0 && syncState === "checking" ? t("loading") : t("noAssets")}</p>
+                </div>
+              ) : assets.map((asset, index) => {
+                const [longitude, latitude] = asset.location?.coordinates || [];
+                return (
+                  <button
+                    key={asset._id}
+                    className={`ledger-entry ${selectedAsset?._id === asset._id ? "ledger-entry-selected" : ""}`}
+                    onClick={() => setSelectedAsset(asset)}
+                  >
+                    <span className="entry-index">{String(index + 1).padStart(2, "0")}</span>
+                    <span className="entry-copy">
+                      <strong>{asset.title}</strong>
+                      <span>{asset.district}, {asset.state}</span>
+                      <span className="entry-meta">
+                        <StatusBadge status={asset.status} t={t} />
+                        <span>{formatBudget(asset.sanctionedBudgetINR, language, t)}</span>
+                      </span>
+                    </span>
+                    <ArrowUpRight className="entry-arrow" size={16} />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ledger-panel-footer">
+              <span><Radio size={14} /> {t("offlineFirst")}</span>
+              {lastUpdated && <time dateTime={lastUpdated}>{formatDate(lastUpdated, language)}</time>}
+            </div>
+          </aside>
+        </section>
+      </main>
+
+      <footer className="page-footer">
+        <span className="footer-brand"><ShieldCheck size={16} /> PRATYAKSHA</span>
+        <p>{t("footer")}</p>
+        <span className="footer-secure"><Globe2 size={14} /> {t("footerLabel")}</span>
+      </footer>
+
+      {showAttestation && (
+        <AttestationModal
+          t={t}
+          onClose={() => setShowAttestation(false)}
+          onSubmit={submitAsset}
+        />
+      )}
+      {notice && <div className="toast-message" role="status"><CheckCircle2 size={17} /> {notice}</div>}
+    </div>
+  );
+}
