@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Clock3,
   FileCheck2,
+  Gauge,
   Globe2,
   Hash,
   Landmark,
@@ -76,6 +77,13 @@ const translations = {
     viewProof: "View proof",
     close: "Close",
     proofTitle: "Asset proof",
+    physicalRealityScore: "Physical reality score",
+    terrainElevation: "Terrain elevation",
+    mappedInfrastructure: "Nearby mapped infrastructure",
+    reauditTelemetry: "Re-Audit Live Telemetry",
+    auditingTelemetry: "Auditing live telemetry…",
+    auditTelemetryError: "Live telemetry audit failed.",
+    auditTelemetrySuccess: "Live physical telemetry re-audited.",
     sanctionedBudget: "Sanctioned budget",
     coordinates: "GPS coordinates",
     evidenceHash: "EVIDENCE HASH",
@@ -149,6 +157,13 @@ const translations = {
     viewProof: "प्रमाण देखें",
     close: "बंद करें",
     proofTitle: "परिसंपत्ति प्रमाण",
+    physicalRealityScore: "भौतिक वास्तविकता स्कोर",
+    terrainElevation: "भू-भाग की ऊँचाई",
+    mappedInfrastructure: "आस-पास का मानचित्रित बुनियादी ढाँचा",
+    reauditTelemetry: "लाइव टेलीमेट्री का पुनः ऑडिट करें",
+    auditingTelemetry: "लाइव टेलीमेट्री का ऑडिट हो रहा है…",
+    auditTelemetryError: "लाइव टेलीमेट्री ऑडिट विफल रहा।",
+    auditTelemetrySuccess: "लाइव भौतिक टेलीमेट्री का पुनः ऑडिट किया गया।",
     sanctionedBudget: "स्वीकृत बजट",
     coordinates: "जीपीएस निर्देशांक",
     evidenceHash: "प्रमाण हैश",
@@ -222,6 +237,13 @@ const translations = {
     viewProof: "पुरावा पहा",
     close: "बंद करा",
     proofTitle: "मालमत्तेचा पुरावा",
+    physicalRealityScore: "भौतिक वास्तव स्कोअर",
+    terrainElevation: "भूप्रदेशाची उंची",
+    mappedInfrastructure: "जवळील नकाशावरील पायाभूत सुविधा",
+    reauditTelemetry: "थेट टेलीमेट्रीचे पुन्हा ऑडिट करा",
+    auditingTelemetry: "थेट टेलीमेट्रीचे ऑडिट होत आहे…",
+    auditTelemetryError: "थेट टेलीमेट्री ऑडिट अयशस्वी झाले.",
+    auditTelemetrySuccess: "थेट भौतिक टेलीमेट्रीचे पुन्हा ऑडिट केले.",
     sanctionedBudget: "मंजूर अर्थसंकल्प",
     coordinates: "GPS निर्देशांक",
     evidenceHash: "पुरावा हॅश",
@@ -311,6 +333,7 @@ async function hashAssetEvidence(asset) {
   }
   const proofData = {
     title: asset.title,
+    category: asset.category,
     state: asset.state,
     district: asset.district,
     sanctionedBudgetINR: asset.sanctionedBudgetINR,
@@ -319,6 +342,10 @@ async function hashAssetEvidence(asset) {
     createdAt: new Date(asset.createdAt).toISOString(),
     sensorMetadata: asset.sensorMetadata || {},
     satelliteMetadata: asset.satelliteMetadata || {},
+    physicalMatchScore: asset.physicalMatchScore,
+    elevationMeters: asset.elevationMeters,
+    nearbyFeaturesCount: asset.nearbyFeaturesCount,
+    verificationNotes: asset.verificationNotes,
   };
   const canonical = JSON.stringify(stableValue(proofData));
   const digest = await window.crypto.subtle.digest(
@@ -453,17 +480,43 @@ function StatusBadge({ status, t }) {
   );
 }
 
-function ProofDrawer({ asset, chain, language, t, onClose, onInspectSatellite }) {
+function ProofDrawer({
+  asset,
+  chain,
+  language,
+  t,
+  onClose,
+  onInspectSatellite,
+  onAuditTelemetry,
+}) {
   const [verification, setVerification] = useState("idle");
   const [copied, setCopied] = useState(false);
+  const [auditing, setAuditing] = useState(false);
+  const [auditError, setAuditError] = useState("");
 
   useEffect(() => {
     setVerification("idle");
+    setAuditing(false);
+    setAuditError("");
   }, [asset?._id]);
 
   if (!asset) return null;
 
   const [longitude, latitude] = asset.location?.coordinates || [];
+  const physicalScore = Number.isFinite(asset.physicalMatchScore)
+    ? asset.physicalMatchScore
+    : null;
+  const auditTelemetry = async () => {
+    setAuditing(true);
+    setAuditError("");
+    try {
+      await onAuditTelemetry(asset._id);
+    } catch (error) {
+      setAuditError(error.message || t("auditTelemetryError"));
+    } finally {
+      setAuditing(false);
+    }
+  };
   const verifyProof = async () => {
     setVerification("checking");
     try {
@@ -519,6 +572,39 @@ function ProofDrawer({ asset, chain, language, t, onClose, onInspectSatellite })
         <small>{formatCurrency(asset.sanctionedBudgetINR, language)}</small>
       </div>
 
+      <section className="physical-proof" aria-label={t("physicalRealityScore")}>
+        <div className="physical-score-row">
+          <div
+            className="physical-score-gauge"
+            style={{ "--score": `${physicalScore ?? 0}%` }}
+            role="img"
+            aria-label={`${t("physicalRealityScore")}: ${physicalScore ?? "—"}%`}
+          >
+            <span>{physicalScore === null ? "—" : `${physicalScore}%`}</span>
+          </div>
+          <div className="physical-score-copy">
+            <span><Gauge size={14} /> {t("physicalRealityScore")}</span>
+            <strong>{t("terrainElevation")}</strong>
+            <small>
+              {Number.isFinite(asset.elevationMeters)
+                ? `${Math.round(asset.elevationMeters)} m`
+                : "—"}
+            </small>
+          </div>
+        </div>
+        <div className="physical-feature-count">
+          <span>{t("mappedInfrastructure")}</span>
+          <strong>
+            {Number.isInteger(asset.nearbyFeaturesCount)
+              ? asset.nearbyFeaturesCount
+              : "—"}
+          </strong>
+        </div>
+        {asset.verificationNotes && (
+          <p className="physical-notes">{asset.verificationNotes}</p>
+        )}
+      </section>
+
       <div className="proof-details">
         <div className="proof-detail">
           <span><MapPin size={14} /> {t("coordinates")}</span>
@@ -552,8 +638,13 @@ function ProofDrawer({ asset, chain, language, t, onClose, onInspectSatellite })
           )}
         </p>
       )}
+      {auditError && <p className="proof-result proof-result-invalid" role="alert">{auditError}</p>}
       <button className="button button-light proof-inspect" onClick={onInspectSatellite}>
         <Satellite size={16} /> {t("inspectSatellite")}
+      </button>
+      <button className="button button-light proof-audit" onClick={auditTelemetry} disabled={auditing}>
+        {auditing ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}
+        {auditing ? t("auditingTelemetry") : t("reauditTelemetry")}
       </button>
       <button className="button button-dark proof-verify" onClick={verifyProof} disabled={verification === "checking"}>
         {verification === "checking" ? <LoaderCircle className="spin" size={16} /> : <ShieldCheck size={16} />}
@@ -882,6 +973,21 @@ export default function App() {
     await refreshLedger();
   };
 
+  const auditAssetTelemetry = async (assetId) => {
+    const response = await fetch(
+      `${API_BASE}/api/assets/${encodeURIComponent(assetId)}/audit-telemetry`,
+      { method: "POST" },
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || `${t("auditTelemetryError")} (HTTP ${response.status})`);
+    }
+    await refreshLedger();
+    setSelectedAsset(result);
+    setNotice(t("auditTelemetrySuccess"));
+    return result;
+  };
+
   const validChain = chain?.valid === true;
   const mapAssets = assets.filter(
     (asset) =>
@@ -1057,6 +1163,7 @@ export default function App() {
                   t={t}
                   onClose={() => setSelectedAsset(null)}
                   onInspectSatellite={() => inspectAssetInSatellite(selectedAsset)}
+                  onAuditTelemetry={auditAssetTelemetry}
                 />
               )}
             </div>

@@ -7,8 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "seed": "node src/seed.js",
-    "test": "node --test test-cryptographic-proof.js",
-    "check": "node --check src/server.js && node --check src/seed.js && node --check src/models/Asset.js && node --check src/services/merkleService.js && node --check src/services/assetService.js && node --check src/services/witness.js"
+    "test": "node --test test-cryptographic-proof.js test-physical-verifier.js",
+    "check": "node --check src/server.js && node --check src/seed.js && node --check src/models/Asset.js && node --check src/services/merkleService.js && node --check src/services/assetService.js && node --check src/services/physicalVerifier.js && node --check src/services/witness.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

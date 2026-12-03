@@ -36,6 +36,7 @@ function hashPair(left, right) {
 function computeEvidenceHash(asset) {
   const proofData = {
     title: asset.title,
+    category: asset.category,
     state: asset.state,
     district: asset.district,
     sanctionedBudgetINR: asset.sanctionedBudgetINR,
@@ -44,6 +45,10 @@ function computeEvidenceHash(asset) {
     createdAt: new Date(asset.createdAt).toISOString(),
     sensorMetadata: asset.sensorMetadata || {},
     satelliteMetadata: asset.satelliteMetadata || {},
+    physicalMatchScore: asset.physicalMatchScore,
+    elevationMeters: asset.elevationMeters,
+    nearbyFeaturesCount: asset.nearbyFeaturesCount,
+    verificationNotes: asset.verificationNotes,
   };
 
   return sha256(JSON.stringify(stableValue(proofData)));

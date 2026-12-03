@@ -3,9 +3,14 @@ const mongoose = require("mongoose");
 const assetSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
+    category: { type: String, trim: true },
     state: { type: String, required: true, trim: true },
     district: { type: String, required: true, trim: true },
     sanctionedBudgetINR: { type: Number, required: true, min: 0 },
+    physicalMatchScore: { type: Number, min: 0, max: 100 },
+    elevationMeters: { type: Number, default: null },
+    nearbyFeaturesCount: { type: Number, min: 0, default: null },
+    verificationNotes: { type: String, default: "" },
     status: {
       type: String,
       enum: ["Sanctioned", "In Progress", "Verified", "Anomaly Detected"],

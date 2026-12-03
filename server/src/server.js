@@ -4,7 +4,11 @@ const cors = require("cors");
 const express = require("express");
 const mongoose = require("mongoose");
 const Asset = require("./models/Asset");
-const { createAssetWithProof } = require("./services/assetService");
+const {
+  auditAssetWithProof,
+  createAssetWithProof,
+} = require("./services/assetService");
+const { verifyPhysicalReality } = require("./services/physicalVerifier");
 const {
   computeInclusionProof,
   getLiveMerkleRoot,
@@ -59,6 +63,7 @@ app.post("/api/assets", async (req, res, next) => {
   try {
     const {
       title,
+      category,
       state,
       district,
       sanctionedBudgetINR,
@@ -75,18 +80,44 @@ app.post("/api/assets", async (req, res, next) => {
       });
     }
 
+    const assetCategory = category || "Public infrastructure";
+    const physicalTelemetry = await verifyPhysicalReality({
+      title,
+      category: assetCategory,
+      latitude,
+      longitude,
+      sanctionedBudgetINR,
+    });
     const asset = await createAssetWithProof({
       title,
+      category: assetCategory,
       state,
       district,
       sanctionedBudgetINR,
-      status,
+      status:
+        sanctionedBudgetINR > 5_000_000 &&
+        physicalTelemetry.physicalMatchScore < 35
+          ? "Anomaly Detected"
+          : status,
       location: { type: "Point", coordinates: [longitude, latitude] },
       sensorMetadata,
       satelliteMetadata,
+      ...physicalTelemetry,
     });
 
     res.status(201).json(asset);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/assets/:id/audit-telemetry", async (req, res, next) => {
+  try {
+    const asset = await auditAssetWithProof(req.params.id);
+    if (!asset) {
+      return res.status(404).json({ error: "Asset not found." });
+    }
+    res.json(asset);
   } catch (error) {
     next(error);
   }
