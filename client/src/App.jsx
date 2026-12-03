@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import {
+  LayersControl,
+  MapContainer,
+  Marker,
+  TileLayer,
+  WMSTileLayer,
+  useMap,
+} from "react-leaflet";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -18,6 +25,7 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Satellite,
   ShieldAlert,
   ShieldCheck,
   Wifi,
@@ -37,6 +45,9 @@ const translations = {
     modalEyebrow: "PROJECT PRATYAKSHA",
     footerLabel: "PUBLIC LEDGER",
     mapLegend: "Map legend",
+    switchToSatellite: "Switch to Satellite",
+    switchToStreet: "Switch to Street",
+    inspectSatellite: "Inspect in Satellite",
     languageLabel: "Language",
     genesis: "GENESIS",
     chainStatus: "LIVE CRYPTOGRAPHIC CHAIN",
@@ -107,6 +118,9 @@ const translations = {
     modalEyebrow: "प्रोजेक्ट प्रत्यक्ष",
     footerLabel: "सार्वजनिक लेखा",
     mapLegend: "मानचित्र संकेत",
+    switchToSatellite: "उपग्रह दृश्य पर जाएँ",
+    switchToStreet: "सड़क मानचित्र पर जाएँ",
+    inspectSatellite: "उपग्रह दृश्य में देखें",
     languageLabel: "भाषा",
     genesis: "आरंभ",
     chainStatus: "लाइव क्रिप्टोग्राफ़िक चेन",
@@ -177,6 +191,9 @@ const translations = {
     modalEyebrow: "प्रकल्प प्रत्यक्ष",
     footerLabel: "सार्वजनिक नोंदवही",
     mapLegend: "नकाशा संकेत",
+    switchToSatellite: "उपग्रह दृश्यावर जा",
+    switchToStreet: "रस्त्याच्या नकाशावर जा",
+    inspectSatellite: "उपग्रह दृश्यात पाहा",
     languageLabel: "भाषा",
     genesis: "आरंभ",
     chainStatus: "थेट क्रिप्टोग्राफिक साखळी",
@@ -365,6 +382,30 @@ function MapResizer({ assets }) {
   return null;
 }
 
+function MapViewController({ layerRefs, focusTarget, onBasemapChange }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const handleBaselayerChange = (event) => {
+      const activeLayer = Object.entries(layerRefs).find(
+        ([, layerRef]) => layerRef.current === event.layer,
+      )?.[0];
+      if (activeLayer) onBasemapChange(activeLayer);
+    };
+
+    map.on("baselayerchange", handleBaselayerChange);
+    return () => map.off("baselayerchange", handleBaselayerChange);
+  }, [layerRefs, map, onBasemapChange]);
+
+  useEffect(() => {
+    if (focusTarget) {
+      map.flyTo(focusTarget, 16, { animate: true, duration: 1.2 });
+    }
+  }, [focusTarget, map]);
+
+  return null;
+}
+
 function StatusBadge({ status, t }) {
   const info = statusInfo[status] || statusInfo.Sanctioned;
   return (
@@ -375,7 +416,7 @@ function StatusBadge({ status, t }) {
   );
 }
 
-function ProofDrawer({ asset, chain, language, t, onClose }) {
+function ProofDrawer({ asset, chain, language, t, onClose, onInspectSatellite }) {
   const [verification, setVerification] = useState("idle");
   const [copied, setCopied] = useState(false);
 
@@ -461,6 +502,9 @@ function ProofDrawer({ asset, chain, language, t, onClose }) {
           )}
         </p>
       )}
+      <button className="button button-light proof-inspect" onClick={onInspectSatellite}>
+        <Satellite size={16} /> {t("inspectSatellite")}
+      </button>
       <button className="button button-dark proof-verify" onClick={verifyProof} disabled={verification === "checking"}>
         {verification === "checking" ? <LoaderCircle className="spin" size={16} /> : <ShieldCheck size={16} />}
         {verification === "checking" ? t("verifying") : t("verifyProof")}
@@ -627,9 +671,28 @@ export default function App() {
   const [ledgerError, setLedgerError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [selectedAsset, setSelectedAsset] = useState(null);
+  const [activeBasemap, setActiveBasemap] = useState("street");
+  const [focusTarget, setFocusTarget] = useState(null);
   const [showAttestation, setShowAttestation] = useState(false);
   const [notice, setNotice] = useState("");
+  const streetLayerRef = useRef(null);
+  const satelliteLayerRef = useRef(null);
+  const bhuvanLayerRef = useRef(null);
+  const layerRefs = useMemo(
+    () => ({
+      street: streetLayerRef,
+      satellite: satelliteLayerRef,
+      bhuvan: bhuvanLayerRef,
+    }),
+    [],
+  );
   const t = (key) => translations[language][key] || translations.en[key] || key;
+
+  const inspectAssetInSatellite = (asset) => {
+    const [longitude, latitude] = asset.location.coordinates;
+    setActiveBasemap("satellite");
+    setFocusTarget([latitude, longitude]);
+  };
 
   const refreshLedger = useCallback(async () => {
     if (!navigator.onLine) {
@@ -873,9 +936,45 @@ export default function App() {
               ) : (
                 <MapContainer center={INDIA_CENTER} zoom={4.5} scrollWheelZoom className="leaflet-map">
                   <MapResizer assets={mapAssets} />
-                  <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  <LayersControl position="topright">
+                    <LayersControl.BaseLayer
+                      checked={activeBasemap === "street"}
+                      name="Street Map (Default)"
+                    >
+                      <TileLayer
+                        ref={streetLayerRef}
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      />
+                    </LayersControl.BaseLayer>
+                    <LayersControl.BaseLayer
+                      checked={activeBasemap === "satellite"}
+                      name="Satellite View (Esri World Imagery)"
+                    >
+                      <TileLayer
+                        ref={satelliteLayerRef}
+                        attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                      />
+                    </LayersControl.BaseLayer>
+                    <LayersControl.BaseLayer
+                      checked={activeBasemap === "bhuvan"}
+                      name="ISRO Bhuvan (India WMS)"
+                    >
+                      <WMSTileLayer
+                        ref={bhuvanLayerRef}
+                        url="https://bhuvan-vec1.nrsc.gov.in/bhuvan/wms"
+                        layers="india3"
+                        format="image/png"
+                        transparent
+                        attribution="© ISRO / NRSC Bhuvan"
+                      />
+                    </LayersControl.BaseLayer>
+                  </LayersControl>
+                  <MapViewController
+                    layerRefs={layerRefs}
+                    focusTarget={focusTarget}
+                    onBasemapChange={setActiveBasemap}
                   />
                   {mapAssets.map((asset) => {
                     const [longitude, latitude] = asset.location.coordinates;
@@ -890,6 +989,15 @@ export default function App() {
                   })}
                 </MapContainer>
               )}
+              <button
+                className="map-basemap-toggle"
+                onClick={() => setActiveBasemap((current) => current === "street" ? "satellite" : "street")}
+                aria-label={t(activeBasemap === "street" ? "switchToSatellite" : "switchToStreet")}
+                title={t(activeBasemap === "street" ? "switchToSatellite" : "switchToStreet")}
+              >
+                <Satellite size={16} />
+                {t(activeBasemap === "street" ? "switchToSatellite" : "switchToStreet")}
+              </button>
               <div className="map-caption"><span className="map-live-dot" /> {t("indiaMap")}</div>
               {selectedAsset && (
                 <ProofDrawer
@@ -898,6 +1006,7 @@ export default function App() {
                   language={language}
                   t={t}
                   onClose={() => setSelectedAsset(null)}
+                  onInspectSatellite={() => inspectAssetInSatellite(selectedAsset)}
                 />
               )}
             </div>
