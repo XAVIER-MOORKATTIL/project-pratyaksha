@@ -15,6 +15,7 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  Download,
   FileCheck2,
   Gauge,
   Globe2,
@@ -33,6 +34,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import { createCivicAuditDossier, renderCivicAuditReport } from "./civicDossier.js";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const CACHE_KEY = "pratyaksha.verified-ledger.v1";
@@ -94,6 +96,60 @@ const translations = {
     proofValid: "Browser-Verified via Web Crypto SHA-256 & Merkle Path",
     proofInvalid: "Proof verification failed — hash mismatch or chain is invalid.",
     proofUnavailable: "Cryptographic verification is unavailable in this browser.",
+    dossierDownload: "Download Civic Audit Dossier",
+    dossierDownloading: "Preparing dossier…",
+    dossierError: "Could not prepare the civic audit dossier.",
+    dossierTimeout: "The live proof request timed out. Please try again.",
+    dossierPopupBlocked: "Allow pop-ups to open the print-ready dossier.",
+    dossierTitle: "Civic Audit Dossier",
+    dossierSubtitle: "Offline Verification Certificate",
+    dossierProjectName: "PROJECT PRATYAKSHA · PUBLIC LEDGER",
+    generatedAt: "Generated",
+    assetDetails: "Official asset record",
+    officialAssetTitle: "Official asset title",
+    stateDistrict: "State / District",
+    gpsCoordinates: "GPS coordinates (latitude, longitude)",
+    autonomousScore: "Autonomous physical reality score",
+    elevation: "Elevation",
+    telemetryNotes: "Physical telemetry notes",
+    nearbyFeatures: "Nearby mapped infrastructure",
+    sensorMetadata: "Sensor metadata",
+    satelliteMetadata: "Satellite metadata",
+    notRecorded: "Not recorded",
+    cryptographicProof: "Cryptographic proof",
+    liveMerkleRoot: "Live Merkle root",
+    merkleLeaf: "Merkle leaf hash",
+    merkleInclusionPath: "Merkle inclusion path (sibling position: hash)",
+    noMerkleSiblings: "No sibling hashes; the root is the leaf.",
+    witnessAttestation: "Ed25519 witness attestation",
+    witnessSignature: "Ed25519 witness signature (Base64)",
+    witnessPublicKey: "Witness public key (PEM)",
+    totalRecords: "Records in signed tree",
+    attestationTimestamp: "Witness timestamp",
+    chainValid: "Chain reports valid",
+    chainInvalid: "Chain reports invalid",
+    reportActions: "Certificate actions",
+    printReport: "Print / Save as PDF",
+    downloadJson: "Download verification JSON",
+    dossierWarning: "One or more checks need attention. Do not treat this snapshot as verified; run the offline verifier below.",
+    dossierReady: "Live proof and witness data are consistent. Independently run the included verifier before relying on this certificate.",
+    localVerification: "Checks performed in this browser",
+    evidenceHashCheck: "Asset evidence hash",
+    merklePathCheck: "Merkle inclusion path",
+    attestedRootCheck: "Proof root matches signed root",
+    witnessSignatureCheck: "Ed25519 signature",
+    chainStatusCheck: "Server chain integrity",
+    checkPassed: "PASS",
+    checkFailed: "FAIL",
+    checkManual: "VERIFY OFFLINE",
+    verificationInstructions: "Independent offline verification",
+    verifyEvidenceStep: "Recompute SHA-256 from proofData in the JSON, recursively sorting object keys before JSON serialization; compare it with evidenceHash and the Merkle leaf.",
+    verifyMerkleStep: "Starting with the leaf digest bytes, concatenate each sibling digest as raw bytes on its stated left or right side, SHA-256 the pair, and compare the final digest with the live Merkle root.",
+    verifyWitnessStep: "Verify the Ed25519 signature using the included PEM public key over the UTF-8 bytes of the exact JSON serialization of attestation (merkleRoot, totalRecords, timestamp, in that order).",
+    runOfflineStep: "Save the JSON and the included script as verify-civic-dossier.cjs; with Node.js installed, run the command below. No API connection is needed.",
+    verificationCommand: "Offline verification command",
+    verificationScript: "Self-contained Node.js verification script",
+    snapshotNotice: "This is a time-stamped snapshot. The included signature authenticates the Merkle root, record count, and timestamp; re-fetch the live proof and attestation to confirm current state.",
     citizenAttestation: "Submit citizen attestation",
     formIntro: "Add a public asset to the shared ground-truth ledger.",
     projectTitle: "Project / asset name",
@@ -182,6 +238,60 @@ const translations = {
     proofValid: "प्रमाण सत्यापित — हैश मेल खाता है।",
     proofInvalid: "प्रमाण सत्यापन विफल — हैश मेल नहीं खाता या चेन अमान्य है।",
     proofUnavailable: "इस ब्राउज़र में क्रिप्टोग्राफ़िक सत्यापन उपलब्ध नहीं है।",
+    dossierDownload: "नागरिक ऑडिट डॉज़ियर डाउनलोड करें",
+    dossierDownloading: "डॉज़ियर तैयार हो रहा है…",
+    dossierError: "नागरिक ऑडिट डॉज़ियर तैयार नहीं हो सका।",
+    dossierTimeout: "लाइव प्रमाण अनुरोध का समय समाप्त हो गया। कृपया फिर से प्रयास करें।",
+    dossierPopupBlocked: "प्रिंट-तैयार डॉज़ियर खोलने के लिए पॉप-अप की अनुमति दें।",
+    dossierTitle: "नागरिक ऑडिट डॉज़ियर",
+    dossierSubtitle: "ऑफ़लाइन सत्यापन प्रमाणपत्र",
+    dossierProjectName: "प्रोजेक्ट प्रत्यक्ष · सार्वजनिक लेखा",
+    generatedAt: "तैयार किया गया",
+    assetDetails: "आधिकारिक परिसंपत्ति रिकॉर्ड",
+    officialAssetTitle: "आधिकारिक परिसंपत्ति शीर्षक",
+    stateDistrict: "राज्य / ज़िला",
+    gpsCoordinates: "GPS निर्देशांक (अक्षांश, देशांतर)",
+    autonomousScore: "स्वायत्त भौतिक वास्तविकता स्कोर",
+    elevation: "ऊँचाई",
+    telemetryNotes: "भौतिक टेलीमेट्री टिप्पणियाँ",
+    nearbyFeatures: "आस-पास का मानचित्रित बुनियादी ढाँचा",
+    sensorMetadata: "सेंसर मेटाडेटा",
+    satelliteMetadata: "उपग्रह मेटाडेटा",
+    notRecorded: "दर्ज नहीं",
+    cryptographicProof: "क्रिप्टोग्राफ़िक प्रमाण",
+    liveMerkleRoot: "लाइव मर्कल रूट",
+    merkleLeaf: "मर्कल लीफ़ हैश",
+    merkleInclusionPath: "मर्कल समावेशन पथ (सिबलिंग की स्थिति: हैश)",
+    noMerkleSiblings: "कोई सिबलिंग हैश नहीं; रूट ही लीफ़ है।",
+    witnessAttestation: "Ed25519 विटनेस अटेस्टेशन",
+    witnessSignature: "Ed25519 विटनेस हस्ताक्षर (Base64)",
+    witnessPublicKey: "विटनेस सार्वजनिक कुंजी (PEM)",
+    totalRecords: "हस्ताक्षरित ट्री में रिकॉर्ड",
+    attestationTimestamp: "विटनेस टाइमस्टैम्प",
+    chainValid: "चेन वैध बताई गई",
+    chainInvalid: "चेन अवैध बताई गई",
+    reportActions: "प्रमाणपत्र क्रियाएँ",
+    printReport: "प्रिंट करें / PDF के रूप में सहेजें",
+    downloadJson: "सत्यापन JSON डाउनलोड करें",
+    dossierWarning: "एक या अधिक जाँचों पर ध्यान देना आवश्यक है। इस स्नैपशॉट को सत्यापित न मानें; नीचे दिया ऑफ़लाइन सत्यापन चलाएँ।",
+    dossierReady: "लाइव प्रमाण और विटनेस डेटा में मेल है। इस प्रमाणपत्र पर भरोसा करने से पहले शामिल सत्यापन स्वतंत्र रूप से चलाएँ।",
+    localVerification: "इस ब्राउज़र में की गई जाँचें",
+    evidenceHashCheck: "परिसंपत्ति प्रमाण हैश",
+    merklePathCheck: "मर्कल समावेशन पथ",
+    attestedRootCheck: "प्रमाण रूट हस्ताक्षरित रूट से मेल खाता है",
+    witnessSignatureCheck: "Ed25519 हस्ताक्षर",
+    chainStatusCheck: "सर्वर चेन अखंडता",
+    checkPassed: "सफल",
+    checkFailed: "विफल",
+    checkManual: "ऑफ़लाइन जाँचें",
+    verificationInstructions: "स्वतंत्र ऑफ़लाइन सत्यापन",
+    verifyEvidenceStep: "JSON में proofData से SHA-256 फिर से निकालें। JSON क्रमबद्ध करने से पहले ऑब्जेक्ट कुंजियों को हर स्तर पर क्रम में रखें; इसे evidenceHash और Merkle leaf से मिलाएँ।",
+    verifyMerkleStep: "लीफ़ डाइजेस्ट बाइट्स से शुरू करें; हर सिबलिंग डाइजेस्ट को बताई गई बाईं या दाईं ओर कच्चे बाइट्स के रूप में जोड़ें, जोड़ी का SHA-256 निकालें और अंतिम डाइजेस्ट को लाइव मर्कल रूट से मिलाएँ।",
+    verifyWitnessStep: "दिए गए PEM सार्वजनिक कुंजी से, attestation के ठीक JSON क्रमांकन (merkleRoot, totalRecords, timestamp, इसी क्रम में) के UTF-8 बाइट्स पर Ed25519 हस्ताक्षर सत्यापित करें।",
+    runOfflineStep: "JSON और शामिल स्क्रिप्ट को verify-civic-dossier.cjs नाम से सहेजें; Node.js इंस्टॉल होने पर नीचे दिया कमांड चलाएँ। API कनेक्शन की आवश्यकता नहीं है।",
+    verificationCommand: "ऑफ़लाइन सत्यापन कमांड",
+    verificationScript: "स्व-निहित Node.js सत्यापन स्क्रिप्ट",
+    snapshotNotice: "यह समय-मुद्रित स्नैपशॉट है। शामिल हस्ताक्षर मर्कल रूट, रिकॉर्ड संख्या और टाइमस्टैम्प को प्रमाणित करता है; वर्तमान स्थिति की पुष्टि के लिए लाइव प्रमाण और अटेस्टेशन फिर से प्राप्त करें।",
     citizenAttestation: "नागरिक सत्यापन जमा करें",
     formIntro: "साझा ज़मीनी-सत्य लेखे में सार्वजनिक परिसंपत्ति जोड़ें।",
     projectTitle: "परियोजना / परिसंपत्ति का नाम",
@@ -270,6 +380,60 @@ const translations = {
     proofValid: "पुरावा पडताळला — हॅश जुळतो.",
     proofInvalid: "पुरावा पडताळणी अयशस्वी — हॅश जुळत नाही किंवा साखळी अवैध आहे.",
     proofUnavailable: "या ब्राउझरमध्ये क्रिप्टोग्राफिक पडताळणी उपलब्ध नाही.",
+    dossierDownload: "नागरी लेखापरीक्षण डोसिअर डाउनलोड करा",
+    dossierDownloading: "डोसिअर तयार होत आहे…",
+    dossierError: "नागरी लेखापरीक्षण डोसिअर तयार करता आले नाही.",
+    dossierTimeout: "थेट पुराव्याची विनंती कालबाह्य झाली. कृपया पुन्हा प्रयत्न करा.",
+    dossierPopupBlocked: "प्रिंटसाठी तयार डोसिअर उघडण्यासाठी पॉप-अपना परवानगी द्या.",
+    dossierTitle: "नागरी लेखापरीक्षण डोसिअर",
+    dossierSubtitle: "ऑफलाइन पडताळणी प्रमाणपत्र",
+    dossierProjectName: "प्रकल्प प्रत्यक्ष · सार्वजनिक नोंदवही",
+    generatedAt: "तयार केले",
+    assetDetails: "अधिकृत मालमत्ता नोंद",
+    officialAssetTitle: "अधिकृत मालमत्तेचे शीर्षक",
+    stateDistrict: "राज्य / जिल्हा",
+    gpsCoordinates: "GPS निर्देशांक (अक्षांश, रेखांश)",
+    autonomousScore: "स्वायत्त भौतिक वास्तव स्कोअर",
+    elevation: "उंची",
+    telemetryNotes: "भौतिक टेलीमेट्री नोंदी",
+    nearbyFeatures: "जवळील नकाशावरील पायाभूत सुविधा",
+    sensorMetadata: "सेन्सर मेटाडेटा",
+    satelliteMetadata: "उपग्रह मेटाडेटा",
+    notRecorded: "नोंदवलेले नाही",
+    cryptographicProof: "क्रिप्टोग्राफिक पुरावा",
+    liveMerkleRoot: "थेट मर्कल रूट",
+    merkleLeaf: "मर्कल लीफ हॅश",
+    merkleInclusionPath: "मर्कल समावेशन मार्ग (सिबलिंगची बाजू: हॅश)",
+    noMerkleSiblings: "सिबलिंग हॅश नाहीत; रूट हाच लीफ आहे.",
+    witnessAttestation: "Ed25519 विटनेस अटेस्टेशन",
+    witnessSignature: "Ed25519 विटनेस स्वाक्षरी (Base64)",
+    witnessPublicKey: "विटनेस सार्वजनिक की (PEM)",
+    totalRecords: "स्वाक्षरी केलेल्या ट्रीतील नोंदी",
+    attestationTimestamp: "विटनेस टाइमस्टॅम्प",
+    chainValid: "साखळी वैध असल्याचे सर्व्हरचे म्हणणे",
+    chainInvalid: "साखळी अवैध असल्याचे सर्व्हरचे म्हणणे",
+    reportActions: "प्रमाणपत्र कृती",
+    printReport: "प्रिंट / PDF म्हणून जतन करा",
+    downloadJson: "पडताळणी JSON डाउनलोड करा",
+    dossierWarning: "एक किंवा अधिक तपासण्यांकडे लक्ष देणे आवश्यक आहे. हा स्नॅपशॉट पडताळलेला मानू नका; खालील ऑफलाइन पडताळणी चालवा.",
+    dossierReady: "थेट पुरावा आणि विटनेस डेटामध्ये सुसंगती आहे. या प्रमाणपत्रावर अवलंबून राहण्यापूर्वी समाविष्ट पडताळणी स्वतंत्रपणे चालवा.",
+    localVerification: "या ब्राउझरमध्ये केलेल्या तपासण्या",
+    evidenceHashCheck: "मालमत्ता पुरावा हॅश",
+    merklePathCheck: "मर्कल समावेशन मार्ग",
+    attestedRootCheck: "पुरावा रूट स्वाक्षरी केलेल्या रूटशी जुळतो",
+    witnessSignatureCheck: "Ed25519 स्वाक्षरी",
+    chainStatusCheck: "सर्व्हर साखळी अखंडता",
+    checkPassed: "उत्तीर्ण",
+    checkFailed: "अयशस्वी",
+    checkManual: "ऑफलाइन तपासा",
+    verificationInstructions: "स्वतंत्र ऑफलाइन पडताळणी",
+    verifyEvidenceStep: "JSON मधील proofData वरून SHA-256 पुन्हा काढा. JSON क्रमबद्ध करण्यापूर्वी प्रत्येक स्तरावरील ऑब्जेक्ट की क्रमाने लावा; तो evidenceHash आणि Merkle लीफशी तुलना करा.",
+    verifyMerkleStep: "लीफ डाइजेस्ट बाइट्सपासून सुरुवात करा; प्रत्येक सिबलिंग डाइजेस्ट नमूद केलेल्या डाव्या किंवा उजव्या बाजूला कच्चे बाइट्स म्हणून जोडा, जोडीचा SHA-256 काढा आणि अंतिम डाइजेस्ट थेट मर्कल रूटशी तुलना करा.",
+    verifyWitnessStep: "दिलेल्या PEM सार्वजनिक कीने attestation च्या अचूक JSON क्रमांकनाच्या UTF-8 बाइट्सवरील Ed25519 स्वाक्षरी तपासा (merkleRoot, totalRecords, timestamp, याच क्रमाने).",
+    runOfflineStep: "JSON आणि समाविष्ट स्क्रिप्ट verify-civic-dossier.cjs नावाने जतन करा; Node.js स्थापित असल्यास खालील कमांड चालवा. API जोडणीची गरज नाही.",
+    verificationCommand: "ऑफलाइन पडताळणी कमांड",
+    verificationScript: "स्वयंपूर्ण Node.js पडताळणी स्क्रिप्ट",
+    snapshotNotice: "हा टाइमस्टॅम्प केलेला स्नॅपशॉट आहे. समाविष्ट स्वाक्षरी मर्कल रूट, नोंदींची संख्या आणि टाइमस्टॅम्प प्रमाणित करते; सध्याच्या स्थितीसाठी थेट पुरावा आणि अटेस्टेशन पुन्हा मिळवा.",
     citizenAttestation: "नागरिक पडताळणी सादर करा",
     formIntro: "सामायिक जमिनीवरील सत्य नोंदवहीत सार्वजनिक मालमत्ता जोडा.",
     projectTitle: "प्रकल्प / मालमत्तेचे नाव",
@@ -420,6 +584,43 @@ async function verifyMerklePath(leafHash, siblings, merkleRoot) {
   return currentHash === merkleRoot;
 }
 
+async function verifyWitnessSignature(chain) {
+  if (!window.crypto?.subtle || !globalThis.TextEncoder || !globalThis.atob) {
+    return null;
+  }
+  const pemBody = chain.publicKeyPem
+    .replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, "");
+  const publicKeyBytes = Uint8Array.from(atob(pemBody), (character) =>
+    character.charCodeAt(0),
+  );
+  const signatureBytes = Uint8Array.from(atob(chain.witnessSignature), (character) =>
+    character.charCodeAt(0),
+  );
+  try {
+    const publicKey = await window.crypto.subtle.importKey(
+      "spki",
+      publicKeyBytes,
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    const attestation = {
+      merkleRoot: chain.merkleRoot,
+      totalRecords: chain.totalRecords,
+      timestamp: chain.timestamp,
+    };
+    return await window.crypto.subtle.verify(
+      { name: "Ed25519" },
+      publicKey,
+      signatureBytes,
+      new TextEncoder().encode(JSON.stringify(attestation)),
+    );
+  } catch (error) {
+    if (error.name === "NotSupportedError") return null;
+    throw error;
+  }
+}
+
 function formatCurrency(value, language) {
   const locale = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" }[language];
   return new Intl.NumberFormat(locale, {
@@ -519,11 +720,15 @@ function ProofDrawer({
   const [copied, setCopied] = useState(false);
   const [auditing, setAuditing] = useState(false);
   const [auditError, setAuditError] = useState("");
+  const [buildingDossier, setBuildingDossier] = useState(false);
+  const [dossierError, setDossierError] = useState("");
 
   useEffect(() => {
     setVerification("idle");
     setAuditing(false);
     setAuditError("");
+    setBuildingDossier(false);
+    setDossierError("");
   }, [asset?._id]);
 
   if (!asset) return null;
@@ -567,6 +772,140 @@ function ProofDrawer({
       );
     } catch (error) {
       setVerification(error.message === "crypto-unavailable" ? "unavailable" : "invalid");
+    }
+  };
+
+  const downloadDossier = async () => {
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      setDossierError(t("dossierPopupBlocked"));
+      return;
+    }
+
+    reportWindow.opener = null;
+    setBuildingDossier(true);
+    setDossierError("");
+    let downloadUrl = "";
+    const requestController = new AbortController();
+    const requestTimeout = window.setTimeout(() => requestController.abort(), 15000);
+    try {
+      reportWindow.document.open();
+      reportWindow.document.write("<!doctype html><title></title><p></p>");
+      reportWindow.document.close();
+      reportWindow.document.title = t("dossierDownloading");
+      reportWindow.document.querySelector("p").textContent = t("dossierDownloading");
+
+      const [proofResponse, chainResponse] = await Promise.all([
+        fetch(`${API_BASE}/api/assets/${encodeURIComponent(asset._id)}/proof`, {
+          cache: "no-store",
+          signal: requestController.signal,
+        }),
+        fetch(`${API_BASE}/api/verify-chain`, {
+          cache: "no-store",
+          signal: requestController.signal,
+        }),
+      ]);
+      if (!proofResponse.ok || !chainResponse.ok) {
+        const failedResponse = !proofResponse.ok ? proofResponse : chainResponse;
+        throw new Error(`${t("dossierError")} (HTTP ${failedResponse.status}).`);
+      }
+
+      const [proof, liveChain] = await Promise.all([
+        proofResponse.json(),
+        chainResponse.json(),
+      ]);
+      if (
+        typeof proof.leafHash !== "string" ||
+        typeof proof.merkleRoot !== "string" ||
+        !Array.isArray(proof.siblings) ||
+        typeof liveChain.merkleRoot !== "string" ||
+        typeof liveChain.witnessSignature !== "string" ||
+        typeof liveChain.publicKeyPem !== "string" ||
+        !Number.isInteger(liveChain.totalRecords) ||
+        typeof liveChain.timestamp !== "string"
+      ) {
+        throw new Error(t("dossierError"));
+      }
+
+      let evidenceHashMatches = null;
+      let merklePathMatches = null;
+      try {
+        const actualHash = await hashAssetEvidence(asset);
+        evidenceHashMatches =
+          actualHash === asset.evidenceHash && actualHash === proof.leafHash;
+        merklePathMatches = await verifyMerklePath(
+          proof.leafHash,
+          proof.siblings,
+          proof.merkleRoot,
+        );
+      } catch (error) {
+        if (error.message !== "crypto-unavailable") throw error;
+      }
+      const checks = {
+        evidenceHashMatches,
+        merklePathMatches,
+        attestedRootMatches: proof.merkleRoot === liveChain.merkleRoot,
+        witnessSignatureValid: await verifyWitnessSignature(liveChain),
+        chainValid: liveChain.valid === true,
+      };
+      const dossierLabels = [
+        "dossierTitle", "dossierSubtitle", "dossierProjectName", "generatedAt",
+        "assetDetails", "officialAssetTitle", "stateDistrict", "sanctionedBudget",
+        "gpsCoordinates", "autonomousScore", "elevation", "telemetryNotes",
+        "nearbyFeatures", "sensorMetadata", "satelliteMetadata", "notRecorded",
+        "cryptographicProof", "evidenceHash", "photoEvidenceHash", "liveMerkleRoot",
+        "merkleLeaf", "merkleInclusionPath", "noMerkleSiblings", "witnessAttestation",
+        "witnessSignature", "witnessPublicKey", "totalRecords", "attestationTimestamp",
+        "chainStatusCheck", "chainValid", "chainInvalid", "reportActions", "printReport",
+        "downloadJson", "dossierWarning", "dossierReady", "localVerification",
+        "evidenceHashCheck", "merklePathCheck", "attestedRootCheck",
+        "witnessSignatureCheck", "checkPassed", "checkFailed", "checkManual",
+        "verificationInstructions", "verifyEvidenceStep", "verifyMerkleStep",
+        "verifyWitnessStep", "runOfflineStep", "verificationCommand",
+        "verificationScript", "snapshotNotice",
+      ].reduce((result, key) => {
+        result[key] = t(key);
+        return result;
+      }, {});
+      const dossier = createCivicAuditDossier(
+        asset,
+        proof,
+        liveChain,
+        checks,
+        language,
+        dossierLabels,
+      );
+      reportWindow.document.open();
+      reportWindow.document.write(renderCivicAuditReport(dossier, dossierLabels));
+      reportWindow.document.close();
+
+      const downloadLink = reportWindow.document.getElementById("download-json");
+      const printButton = reportWindow.document.getElementById("print-certificate");
+      if (!downloadLink || !printButton) {
+        throw new Error(t("dossierError"));
+      }
+      downloadUrl = URL.createObjectURL(
+        new Blob([JSON.stringify(dossier, null, 2)], { type: "application/json" }),
+      );
+      downloadLink.href = downloadUrl;
+      downloadLink.download = `civic-audit-${String(asset._id).replace(/[^a-zA-Z0-9_-]/g, "")}.json`;
+      printButton.addEventListener("click", () => reportWindow.print());
+      reportWindow.addEventListener(
+        "beforeunload",
+        () => URL.revokeObjectURL(downloadUrl),
+        { once: true },
+      );
+    } catch (error) {
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+      reportWindow.close();
+      setDossierError(
+        error.name === "AbortError"
+          ? t("dossierTimeout")
+          : error.message || t("dossierError"),
+      );
+    } finally {
+      window.clearTimeout(requestTimeout);
+      setBuildingDossier(false);
     }
   };
 
@@ -665,6 +1004,7 @@ function ProofDrawer({
         </p>
       )}
       {auditError && <p className="proof-result proof-result-invalid" role="alert">{auditError}</p>}
+      {dossierError && <p className="proof-result proof-result-invalid" role="alert">{dossierError}</p>}
       <button className="button button-light proof-inspect" onClick={onInspectSatellite}>
         <Satellite size={16} /> {t("inspectSatellite")}
       </button>
@@ -675,6 +1015,10 @@ function ProofDrawer({
       <button className="button button-dark proof-verify" onClick={verifyProof} disabled={verification === "checking"}>
         {verification === "checking" ? <LoaderCircle className="spin" size={16} /> : <ShieldCheck size={16} />}
         {verification === "checking" ? t("verifying") : t("verifyProof")}
+      </button>
+      <button className="button button-green proof-dossier" onClick={downloadDossier} disabled={buildingDossier}>
+        {buildingDossier ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+        {buildingDossier ? t("dossierDownloading") : t("dossierDownload")}
       </button>
     </aside>
   );

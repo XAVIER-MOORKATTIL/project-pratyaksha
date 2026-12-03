@@ -174,9 +174,10 @@ main { max-width: 1440px; margin: 0 auto; padding: 39px 34px 46px; }
 .proof-result-valid { color: #157247; }
 .proof-result-invalid, .proof-result-unavailable { color: #bd4038; }
 .proof-result svg { flex: 0 0 auto; }
-.proof-verify, .proof-inspect, .proof-audit { width: 100%; min-height: 41px; }
+.proof-verify, .proof-inspect, .proof-audit, .proof-dossier { width: 100%; min-height: 41px; }
 .proof-inspect { margin-bottom: 8px; border: 1px solid #e1e8e1; }
 .proof-audit { margin-bottom: 8px; border: 1px solid #e1e8e1; }
+.proof-dossier { margin-top: 8px; }
 .spin { animation: spin 1s linear infinite; }
 .ledger-panel { display: flex; flex-direction: column; }
 .ledger-panel-heading { min-height: 81px; padding: 17px 18px 13px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #edf0ed; }
