@@ -5,17 +5,51 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Asset = require("./models/Asset");
 const { createAssetWithProof } = require("./services/assetService");
-const { getLiveMerkleRoot, verifyChain } = require("./services/merkleService");
+const {
+  computeInclusionProof,
+  getLiveMerkleRoot,
+  getOrderedAssets,
+  verifyChain,
+} = require("./services/merkleService");
+const { publicKeyPem } = require("./services/witness");
 
 const app = express();
 app.use(cors({ origin: "*" }));
 app.use(express.json());
+
+app.get("/.well-known/pratyaksha-witness.json", (req, res) => {
+  res.json({
+    algorithm: "Ed25519",
+    publicKeyPem,
+    service: "Project Pratyaksha Witness",
+    timestamp: new Date().toISOString(),
+  });
+});
 
 app.get("/api/assets", async (req, res, next) => {
   try {
     const assets = await Asset.find({}).sort({ createdAt: 1, _id: 1 }).lean();
     const merkleRoot = await getLiveMerkleRoot(assets);
     res.json({ assets, merkleRoot });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/assets/:id/proof", async (req, res, next) => {
+  try {
+    const assets = await getOrderedAssets();
+    const index = assets.findIndex((asset) => String(asset._id) === req.params.id);
+    if (index === -1) {
+      return res.status(404).json({ error: "Asset not found." });
+    }
+
+    res.json(
+      computeInclusionProof(
+        assets.map((asset) => asset.evidenceHash),
+        index,
+      ),
+    );
   } catch (error) {
     next(error);
   }

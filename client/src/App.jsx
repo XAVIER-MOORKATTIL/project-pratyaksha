@@ -83,7 +83,7 @@ const translations = {
     createdAt: "RECORDED",
     verifyProof: "Verify proof",
     verifying: "Verifying…",
-    proofValid: "Proof verified — evidence hash matches.",
+    proofValid: "Browser-Verified via Web Crypto SHA-256 & Merkle Path",
     proofInvalid: "Proof verification failed — hash mismatch or chain is invalid.",
     proofUnavailable: "Cryptographic verification is unavailable in this browser.",
     citizenAttestation: "Submit citizen attestation",
@@ -306,7 +306,7 @@ function stableValue(value) {
 }
 
 async function hashAssetEvidence(asset) {
-  if (!globalThis.crypto?.subtle || !globalThis.TextEncoder) {
+  if (!window.crypto?.subtle || !globalThis.TextEncoder) {
     throw new Error("crypto-unavailable");
   }
   const proofData = {
@@ -321,13 +321,50 @@ async function hashAssetEvidence(asset) {
     satelliteMetadata: asset.satelliteMetadata || {},
   };
   const canonical = JSON.stringify(stableValue(proofData));
-  const digest = await crypto.subtle.digest(
+  const digest = await window.crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(canonical),
   );
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
+}
+
+function bytesFromHex(hash) {
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/i.test(hash)) {
+    throw new Error("invalid-merkle-proof");
+  }
+  return Uint8Array.from(hash.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
+}
+
+async function hashMerklePair(leftHash, rightHash) {
+  const left = bytesFromHex(leftHash);
+  const right = bytesFromHex(rightHash);
+  const pair = new Uint8Array(left.length + right.length);
+  pair.set(left);
+  pair.set(right, left.length);
+  const digest = await window.crypto.subtle.digest("SHA-256", pair);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+async function verifyMerklePath(leafHash, siblings, merkleRoot) {
+  if (!Array.isArray(siblings) || typeof merkleRoot !== "string") {
+    return false;
+  }
+
+  let currentHash = leafHash;
+  for (const sibling of siblings) {
+    if (sibling?.position === "left") {
+      currentHash = await hashMerklePair(sibling.hash, currentHash);
+    } else if (sibling?.position === "right") {
+      currentHash = await hashMerklePair(currentHash, sibling.hash);
+    } else {
+      return false;
+    }
+  }
+  return currentHash === merkleRoot;
 }
 
 function formatCurrency(value, language) {
@@ -431,8 +468,21 @@ function ProofDrawer({ asset, chain, language, t, onClose, onInspectSatellite })
     setVerification("checking");
     try {
       const actualHash = await hashAssetEvidence(asset);
+      const response = await fetch(
+        `${API_BASE}/api/assets/${encodeURIComponent(asset._id)}/proof`,
+        { cache: "no-store" },
+      );
+      if (!response.ok) {
+        throw new Error(`Proof request failed with HTTP ${response.status}.`);
+      }
+      const proof = await response.json();
+      const pathIsValid =
+        proof.leafHash === actualHash &&
+        proof.leafHash === asset.evidenceHash &&
+        proof.merkleRoot === chain?.merkleRoot &&
+        (await verifyMerklePath(proof.leafHash, proof.siblings, proof.merkleRoot));
       setVerification(
-        actualHash === asset.evidenceHash && chain?.valid
+        pathIsValid && chain?.valid
           ? "valid"
           : "invalid",
       );

@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const Asset = require("../models/Asset");
+const { publicKeyPem, signWitness } = require("./witness");
 
 function stableValue(value) {
   if (value instanceof Date) {
@@ -23,6 +24,13 @@ function stableValue(value) {
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function hashPair(left, right) {
+  return crypto
+    .createHash("sha256")
+    .update(Buffer.concat([left, right]))
+    .digest();
 }
 
 function computeEvidenceHash(asset) {
@@ -53,17 +61,50 @@ function computeMerkleRoot(hashes) {
     for (let index = 0; index < level.length; index += 2) {
       const left = level[index];
       const right = level[index + 1] || left;
-      nextLevel.push(
-        crypto
-          .createHash("sha256")
-          .update(Buffer.concat([left, right]))
-          .digest()
-      );
+      nextLevel.push(hashPair(left, right));
     }
     level = nextLevel;
   }
 
   return level[0].toString("hex");
+}
+
+function computeInclusionProof(hashes, leafIndex) {
+  if (
+    !Array.isArray(hashes) ||
+    !Number.isInteger(leafIndex) ||
+    leafIndex < 0 ||
+    leafIndex >= hashes.length
+  ) {
+    throw new RangeError("A valid leaf index is required to create a Merkle proof.");
+  }
+
+  let level = hashes.map((hash) => Buffer.from(hash, "hex"));
+  let index = leafIndex;
+  const siblings = [];
+
+  while (level.length > 1) {
+    const isRightNode = index % 2 === 1;
+    const siblingIndex = isRightNode ? index - 1 : index + 1;
+    const sibling = level[siblingIndex] || level[index];
+    siblings.push({
+      hash: sibling.toString("hex"),
+      position: isRightNode ? "left" : "right",
+    });
+
+    const nextLevel = [];
+    for (let current = 0; current < level.length; current += 2) {
+      nextLevel.push(hashPair(level[current], level[current + 1] || level[current]));
+    }
+    level = nextLevel;
+    index = Math.floor(index / 2);
+  }
+
+  return {
+    leafHash: hashes[leafIndex],
+    siblings,
+    merkleRoot: level[0].toString("hex"),
+  };
 }
 
 async function getOrderedAssets() {
@@ -90,16 +131,25 @@ async function verifyChain() {
     previousHash = asset.evidenceHash;
   }
 
+  const timestamp = new Date().toISOString();
+  const merkleRoot = computeMerkleRoot(assets.map((asset) => asset.evidenceHash));
+  const totalRecords = assets.length;
+  const attestation = { merkleRoot, totalRecords, timestamp };
+
   return {
     valid: tamperedIds.length === 0,
-    totalRecords: assets.length,
-    merkleRoot: computeMerkleRoot(assets.map((asset) => asset.evidenceHash)),
+    ...attestation,
+    witnessSignature: signWitness(attestation),
+    publicKeyPem,
     tamperedIds,
   };
 }
 
 module.exports = {
   computeEvidenceHash,
+  computeInclusionProof,
+  computeMerkleRoot,
+  getOrderedAssets,
   getLiveMerkleRoot,
   verifyChain,
 };
